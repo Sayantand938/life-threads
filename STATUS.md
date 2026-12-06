@@ -241,7 +241,8 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/bots/args.dart` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and range, amount |
 | `lib/bots/bot_text.dart` | clock/day/duration/money formatting and the `@category #tag` marks |
 | `lib/bots/bot_registry.dart` | sidebar `BotKind` → engine, the one wiring point |
-| `lib/bots/time_bot.dart` | Time Tracker commands, labels, midnight notes |
+| `lib/bots/time_bot.dart` | Time Tracker commands, midnight notes |
+| `lib/bots/label_admin.dart` | `/tag` and `/category`: the registry admin all three bots share |
 | `lib/bots/finance_bot.dart` | income/expense entries and the day ledger |
 | `lib/bots/todo_bot.dart` | add/list/done/rm over the todo table |
 | `lib/data/session_store.dart` | SQLite: schema, migrations, sessions, the label registry, settings, the backup/restore pair |
@@ -250,6 +251,7 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
 | `lib/data/atomic.dart` | the one-transaction helper the three stores write entries through |
 | `lib/data/undo.dart` | the last destructive action in memory, for `/undo` |
+| `lib/data/mark_links.dart` | the tag-link writes and the hydration reads the three stores share |
 | `lib/screens/chat_screen.dart` | sidebar or drawer / panel wiring, the `/` shortcut, picking a suggestion, sending, opening settings |
 | `lib/screens/settings_screen.dart` | the theme picker and the export/import buttons |
 | `lib/widgets/chat_panel.dart` | floating header, menu and settings buttons, backdrop fades, message list, suggestion overlay, composer |
@@ -262,7 +264,7 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/widgets/glass_surface.dart` | the blurred, hairlined, shadowed plate the floating chrome sits on |
 | `lib/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
 | `mockups/` | the design the UI follows — static HTML + CSS, not shipped |
-| `test/*` | 122 tests across 10 files |
+| `test/*` | 124 tests across 11 files |
 
 Test files: `time_bot_test.dart` (commands, labels, filters, ranges, midnight split,
 `/again`, edit/rm, undo, icons), `finance_bot_test.dart` (amounts, labels, day ledger,
@@ -272,7 +274,8 @@ suggestions, parity, `BotText`, `ChatThread.say` and `/clear`), `session_store_t
 (persistence, trigger, migration, labels across tables, chat-not-stored),
 `settings_test.dart` (the five themes, the persisted choice, backup round trips and
 refusals, the settings screen), `composer_shortcut_test.dart` (shortcut, palette),
-`time_bot_chat_test.dart` and `widget_test.dart` (the UI paths).
+`time_bot_chat_test.dart` and `widget_test.dart` (the UI paths), and
+`mark_links_test.dart` (the SQL the data layer builds from a table and column name).
 
 ## Database
 
@@ -350,8 +353,10 @@ flutter build linux --debug   # builds with file_selector; libsqlite3.so ships i
 The build was re-run after the redesign and passes; the app window itself was still not
 launched.
 
-All of the above is **uncommitted**. The only commit in the repo is `bc980d7`
-("Life Threads chat UI with bot sidebar"), the scaffold that predates every bot feature.
+The tree is clean and every feature above is committed on `main`: `bc980d7` is the
+scaffold, and the nine commits after it add the three bots over one SQLite file, CI,
+the redesign, the stacked list cards, `/undo` with `/again` and list ranges, and this
+refactor. The map an agent needs before its first grep is `AGENTS.md`, not this file.
 
 ## Not verified
 
