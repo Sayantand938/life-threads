@@ -36,6 +36,12 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // AGP 9's lint crashes on plugin Java sources (file_selector_android);
+    // flutter analyze + flutter test are the real gates.
+    lint {
+        checkReleaseBuilds = false
+    }
 }
 
 kotlin {
