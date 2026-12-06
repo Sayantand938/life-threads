@@ -75,11 +75,13 @@ Last updated: 2026-12-06
   button), and a 16dp field so a mobile web view does not zoom on focus. The body shrinks with
   the keyboard, so the composer rides above it.
 - **Bot replies are cards**: surface plate, hairline border, icon chip.
-- **`/list` answers with card rows, never a column grid.** Each entry is one `ReplyCard`:
-  the title (a task, a session label, a transaction label) with its figure — a duration
-  or an amount — right-aligned on the same line, then a muted second line with the
-  entry's details (`09:00-10:30 · @work · #focus`). A day's total closes the list under a
-  rule. Alternating tint keeps a wrapped title attached to its own entry.
+- **`/list` answers with stacked row cards on the day's plate, never a column grid.**
+  The date is the message's own header and the day's total closes the plate under a
+  rule, so one day stays one message. Inside, each entry is a `ReplyCard` on its own
+  lighter card — title wrapping on the left, figure (duration, amount, or `open` /
+  `done`) pinned top-right on tabular digits, and under the title a `Wrap` of badges: the
+  clock range, an `@category` pill on the accent wash and outlined `#tag` pills.
+  Nothing is ellipsised and nothing needs a sideways scroller, at any width.
   - Why not a table: five columns need ~510dp, and a `Table` cannot shrink below its
     columns, so on a phone the two label columns fell off the edge behind a sideways
     scroller — the columns you read least were the ones you had to swipe for. A card
@@ -88,6 +90,11 @@ Last updated: 2026-12-06
     renderer to keep in step, and one widget test covers what the bot sends.
   - `BotText` still formats the values (clock, duration, money, marks); the widget only
     lays them out. There is no string-list renderer left to drift from the widget.
+- **Every `/list` copies as JSON.** A copy button on the day's header puts the list on
+  the clipboard as indented JSON — `bot`, `date`, `summary` (minutes, income/expense, a
+  count) and one object per entry with its unformatted fields (`minutes`, `amount_minor`,
+  timestamps, `tags`) — built from `ReplyCard.data`, so a model reads numbers instead of
+  parsing the picture. The icon turns into a check for a moment afterwards.
 - **Cards take more of a narrow window** below `AppConfig.sidebarBreakpoint` (0.92 of the
   width instead of 0.76) so a title and its figure both fit on one line.
 

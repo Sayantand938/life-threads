@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -202,7 +205,9 @@ void main() {
     expect(find.text('disk is full'), findsOneWidget);
   });
 
-  testWidgets('a reply list is two-line cards', (WidgetTester tester) async {
+  testWidgets('a reply list is stacked cards on the day', (
+    WidgetTester tester,
+  ) async {
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.build(),
@@ -211,14 +216,20 @@ void main() {
             message: ChatMessage(
               '2026-12-06',
               fromMe: false,
-              list: const ReplyList([
-                ReplyCard(
-                  'a task name long enough that it has to wrap inside the card '
-                  'rather than pushing it wide',
-                  figure: '0:46',
-                  meta: ['13:14-14:00', '@work', '#focus'],
-                ),
-              ], footer: ReplyCard('Total', figure: '0:46')),
+              list: const ReplyList(
+                [
+                  ReplyCard(
+                    'a task name long enough that it has to wrap inside the card '
+                    'rather than pushing it wide',
+                    figure: '0:46',
+                    meta: ['13:14-14:00'],
+                    category: 'work',
+                    tags: ['focus'],
+                  ),
+                ],
+                bot: 'time_tracker',
+                footer: ReplyCard('Total', figure: '0:46'),
+              ),
             ),
           ),
         ),
@@ -231,16 +242,23 @@ void main() {
     expect(find.text('0:46'), findsNWidgets(2)); // the entry and the total
     expect(find.text('Total'), findsOneWidget);
 
-    // the details sit on a muted second line, so no column is pushed off
-    expect(find.text('13:14-14:00 · @work · #focus'), findsOneWidget);
+    // the clock range is text and the labels are pills of their own
+    expect(find.text('13:14-14:00'), findsOneWidget);
+    expect(find.text('@work'), findsOneWidget);
+    expect(find.text('#focus'), findsOneWidget);
 
-    // a long title wraps instead of widening the card
-    final title = tester.getSize(
+    // a long title wraps instead of widening the card, and is never cut
+    final title = tester.widget<Text>(
       find.textContaining('a task name long enough'),
     );
-    expect(title.height, greaterThan(24));
+    expect(title.maxLines, isNull);
+    expect(title.overflow, isNull);
+    final titleBox = tester.getSize(
+      find.textContaining('a task name long enough'),
+    );
+    expect(titleBox.height, greaterThan(24));
     expect(
-      title.width,
+      titleBox.width,
       lessThanOrEqualTo(tester.getSize(find.byType(MessageBubble)).width),
     );
   });
@@ -260,13 +278,19 @@ void main() {
             message: ChatMessage(
               '2026-12-06',
               fromMe: false,
-              list: const ReplyList([
-                ReplyCard(
-                  'write the settings screen',
-                  figure: '1:30',
-                  meta: ['09:00-10:30', '@work', '#focus'],
-                ),
-              ], footer: ReplyCard('Total', figure: '1:30')),
+              list: const ReplyList(
+                [
+                  ReplyCard(
+                    'write the settings screen',
+                    figure: '1:30',
+                    meta: ['09:00-10:30'],
+                    category: 'work',
+                    tags: ['focus'],
+                  ),
+                ],
+                bot: 'time_tracker',
+                footer: ReplyCard('Total', figure: '1:30'),
+              ),
             ),
           ),
         ),
@@ -289,7 +313,9 @@ void main() {
       lessThan(360),
       reason: 'the list must fit the phone, not the other way round',
     );
-    expect(find.text('09:00-10:30 · @work · #focus'), findsOneWidget);
+    expect(find.text('09:00-10:30'), findsOneWidget);
+    expect(find.text('@work'), findsOneWidget);
+    expect(find.text('#focus'), findsOneWidget);
   });
 
   testWidgets('a desktop window shows the same cards', (
@@ -307,13 +333,19 @@ void main() {
             message: ChatMessage(
               '2026-12-06',
               fromMe: false,
-              list: const ReplyList([
-                ReplyCard(
-                  'write the settings screen',
-                  figure: '1:30',
-                  meta: ['09:00-10:30', '@work', '#focus'],
-                ),
-              ], footer: ReplyCard('Total', figure: '1:30')),
+              list: const ReplyList(
+                [
+                  ReplyCard(
+                    'write the settings screen',
+                    figure: '1:30',
+                    meta: ['09:00-10:30'],
+                    category: 'work',
+                    tags: ['focus'],
+                  ),
+                ],
+                bot: 'time_tracker',
+                footer: ReplyCard('Total', figure: '1:30'),
+              ),
             ),
           ),
         ),
@@ -325,6 +357,63 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(Table), findsNothing);
     expect(find.text('write the settings screen'), findsOneWidget);
-    expect(find.text('09:00-10:30 · @work · #focus'), findsOneWidget);
+    expect(find.text('09:00-10:30'), findsOneWidget);
+  });
+
+  testWidgets('the list header copies the day as JSON', (
+    WidgetTester tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.build(),
+        home: Scaffold(
+          body: MessageBubble(
+            message: ChatMessage(
+              '2026-12-06',
+              fromMe: false,
+              list: const ReplyList(
+                [ReplyCard('write the settings screen', figure: '1:30')],
+                bot: 'time_tracker',
+                date: '2026-12-06',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.tap(find.byTooltip(AppConfig.copyTooltip));
+    await tester.pump();
+
+    final payload = jsonDecode(copied!) as Map<String, Object?>;
+    expect(payload['bot'], 'time_tracker');
+    expect(payload['date'], '2026-12-06');
+    expect(
+      (payload['entries']! as List).single,
+      containsPair('title', 'write the settings screen'),
+    );
+
+    // the tap is not silent: the icon turns into a check, then back
+    expect(find.byTooltip(AppConfig.copiedTooltip), findsOneWidget);
+    await tester.pump(AppConfig.copyFeedback);
+    expect(find.byTooltip(AppConfig.copyTooltip), findsOneWidget);
   });
 }

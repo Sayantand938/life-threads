@@ -176,7 +176,6 @@ class Palette extends ThemeExtension<Palette> {
     required this.onAccent,
     required this.outgoingBubble,
     required this.onOutgoing,
-    required this.rowTint,
     required this.dark,
   });
 
@@ -200,7 +199,6 @@ class Palette extends ThemeExtension<Palette> {
         ? _mix(preset.page, preset.accent, 0.22)
         : preset.text,
     onOutgoing: preset.dark ? preset.text : preset.page,
-    rowTint: preset.text.withValues(alpha: preset.dark ? 0.06 : 0.04),
     dark: preset.dark,
   );
 
@@ -229,9 +227,6 @@ class Palette extends ThemeExtension<Palette> {
   /// My own message bubble, and the text on it.
   final Color outgoingBubble;
   final Color onOutgoing;
-
-  /// The alternating tint inside a reply list.
-  final Color rowTint;
 
   final bool dark;
 
@@ -298,7 +293,6 @@ class Palette extends ThemeExtension<Palette> {
       onAccent: mix(onAccent, other.onAccent),
       outgoingBubble: mix(outgoingBubble, other.outgoingBubble),
       onOutgoing: mix(onOutgoing, other.onOutgoing),
-      rowTint: mix(rowTint, other.rowTint),
       dark: dark,
     );
   }

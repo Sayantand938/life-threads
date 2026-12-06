@@ -23,7 +23,8 @@ void main() {
         (reply) => [
           reply.text,
           for (final card in reply.list?.cards ?? const <ReplyCard>[])
-            '${card.title} | ${card.figure ?? ''} | ${card.meta.join(' · ')}',
+            '${card.title} | ${card.figure ?? ''} | '
+                '${[...card.meta, if (card.category case final category?) '@$category', for (final tag in card.tags) '#$tag'].join(' · ')}',
           if (reply.list?.footer case final footer?)
             '${footer.title} | ${footer.figure ?? ''}',
         ],
@@ -58,7 +59,9 @@ void main() {
     final card = reply.list!.cards.single;
     expect(card.title, 'water the plants');
     expect(card.meta, ['#1']);
-    expect(card.figure, isNull);
+    // the status is the card's figure, so the right column reads the same in
+    // every bot
+    expect(card.figure, 'open');
   });
 
   test('a task takes labels, and a new one is created on the spot', () {

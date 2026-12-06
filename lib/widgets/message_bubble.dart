@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
@@ -76,12 +79,21 @@ class _Reply extends StatelessWidget {
       style: Theme.of(context).textTheme.bodyLarge,
     );
     final icon = message.icon;
+    // A list carries its day as JSON, so its header gets the copy button.
+    final head = Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Flexible(child: text),
+        if (list != null) _CopyJsonButton(list: list),
+      ],
+    );
     if (icon == null) {
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          text,
+          head,
           if (list != null)
             Padding(
               padding: const EdgeInsets.only(top: AppConfig.cardGap),
@@ -114,7 +126,7 @@ class _Reply extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              text,
+              head,
               if (list != null)
                 Padding(
                   padding: const EdgeInsets.only(top: AppConfig.cardGap),
@@ -124,6 +136,58 @@ class _Reply extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The list's header action: copies the day as JSON, ready to paste into a
+/// model, and turns into a check for a moment so the tap is not silent.
+class _CopyJsonButton extends StatefulWidget {
+  const _CopyJsonButton({required this.list});
+
+  final ReplyList list;
+
+  @override
+  State<_CopyJsonButton> createState() => _CopyJsonButtonState();
+}
+
+class _CopyJsonButtonState extends State<_CopyJsonButton> {
+  Timer? _revert;
+  var _copied = false;
+
+  @override
+  void dispose() {
+    _revert?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.list.json));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _revert?.cancel();
+    _revert = Timer(AppConfig.copyFeedback, () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Tooltip(
+      message: _copied ? AppConfig.copiedTooltip : AppConfig.copyTooltip,
+      child: InkWell(
+        onTap: _copy,
+        borderRadius: BorderRadius.circular(AppConfig.listBadgeRadius),
+        child: Padding(
+          padding: const EdgeInsets.only(left: 8, top: 2, right: 2, bottom: 2),
+          child: Icon(
+            _copied ? AppConfig.copiedIcon : AppConfig.copyIcon,
+            size: AppConfig.copyIconSize,
+            color: _copied ? palette.accent : palette.faint,
+          ),
+        ),
+      ),
     );
   }
 }

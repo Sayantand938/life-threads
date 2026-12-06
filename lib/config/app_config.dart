@@ -127,11 +127,30 @@ abstract final class AppConfig {
   static const iconChipSize = 26.0;
   static const cardRowGap = 11.0;
 
-  // A reply list: a tinted plate on the card holding one two-line entry per row,
-  // the figure right-aligned, and the total under a rule.
+  // A reply list: the day's plate holds one stacked card per entry — the title
+  // wrapping on the left, the figure pinned top-right, the badges under it —
+  // and the day's total under a rule.
   static const listPadding = 9.0;
-  static const listRowGap = 5.0;
-  static const listGap = 8.0;
+  static const listCardGap = 6.0;
+  static const listFigureGap = 12.0;
+  static const listCardPadX = 12.0;
+  static const listCardPadY = 10.0;
+  static const listMetaTop = 4.0;
+  static const listMetaGap = 6.0;
+  static const listMetaRowGap = 4.0;
+  static const listBadgePadX = 6.0;
+  static const listBadgePadY = 2.0;
+  static const listBadgeRadius = 6.0;
+  static const listBadgeTextSize = 11.0;
+
+  // The copy-JSON button on a list's header: an icon that turns into a check
+  // for a moment once the day is on the clipboard.
+  static const copyIcon = Icons.copy_rounded;
+  static const copiedIcon = Icons.check_rounded;
+  static const copyIconSize = 15.0;
+  static const copyTooltip = 'Copy JSON';
+  static const copiedTooltip = 'Copied';
+  static const copyFeedback = Duration(milliseconds: 1600);
 
   // Message bubbles
   static const bubbleRadius = Radius.circular(18);

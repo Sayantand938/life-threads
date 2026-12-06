@@ -195,10 +195,16 @@ class TimeBot extends BotEngine {
           figure: BotText.durationShort(to.difference(from)),
           meta: [
             '${clipped ? '~' : ''}${BotText.clock(from)}-${BotText.clock(to)}',
-            if (session.category case final category?) '@$category',
-            if (session.tags.isNotEmpty)
-              session.tags.map((tag) => '#$tag').join(' '),
           ],
+          category: session.category,
+          tags: session.tags,
+          data: {
+            'running': session.isRunning,
+            'start': from.toIso8601String(),
+            'end': session.isRunning ? null : to.toIso8601String(),
+            'minutes': to.difference(from).inMinutes,
+            'clipped_to_day': clipped,
+          },
         ),
       );
     }
@@ -208,6 +214,12 @@ class TimeBot extends BotEngine {
         '${BotText.day(day)}${filterNote(filters)}',
         list: ReplyList(
           cards,
+          bot: 'time_tracker',
+          date: BotText.day(day),
+          summary: {
+            'minutes': total.inMinutes,
+            'total': BotText.durationShort(total),
+          },
           footer: ReplyCard('Total', figure: BotText.durationShort(total)),
         ),
       ),

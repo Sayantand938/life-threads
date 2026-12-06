@@ -22,7 +22,8 @@ void main() {
         (reply) => [
           reply.text,
           for (final card in reply.list?.cards ?? const <ReplyCard>[])
-            '${card.title} | ${card.figure ?? ''} | ${card.meta.join(' · ')}',
+            '${card.title} | ${card.figure ?? ''} | '
+                '${[...card.meta, if (card.category case final category?) '@$category', for (final tag in card.tags) '#$tag'].join(' · ')}',
           if (reply.list?.footer case final footer?)
             '${footer.title} | ${footer.figure ?? ''}',
         ],

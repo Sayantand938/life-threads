@@ -133,12 +133,15 @@ class FinanceBot extends BotEngine {
         ReplyCard(
           entry.label,
           figure: BotText.money(entry.signedAmount),
-          meta: [
-            BotText.clock(entry.at),
-            if (entry.category case final category?) '@$category',
-            if (entry.tags.isNotEmpty)
-              entry.tags.map((tag) => '#$tag').join(' '),
-          ],
+          meta: [BotText.clock(entry.at)],
+          category: entry.category,
+          tags: entry.tags,
+          data: {
+            'kind': entry.kind.name,
+            'amount_minor': entry.signedAmount,
+            'currency': AppConfig.currency,
+            'at': entry.at.toIso8601String(),
+          },
         ),
       );
     }
@@ -148,6 +151,15 @@ class FinanceBot extends BotEngine {
         '${BotText.day(day)}${filterNote(filters)}',
         list: ReplyList(
           cards,
+          bot: 'finance_tracker',
+          date: BotText.day(day),
+          summary: {
+            'income': BotText.money(income),
+            'expense': BotText.money(expense),
+            'net': BotText.money(income - expense),
+            'income_minor': income,
+            'expense_minor': expense,
+          },
           footer: ReplyCard('Net', figure: BotText.money(income - expense)),
         ),
       ),

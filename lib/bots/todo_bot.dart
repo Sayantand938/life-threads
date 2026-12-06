@@ -115,17 +115,26 @@ class TodoBot extends BotEngine {
       for (final todo in todos)
         ReplyCard(
           '${todo.isDone ? '✓ ' : ''}${todo.text}',
-          meta: [
-            '#${todo.id}',
-            if (todo.category case final category?) '@$category',
-            if (todo.tags.isNotEmpty) todo.tags.map((tag) => '#$tag').join(' '),
-          ],
+          figure: todo.isDone ? 'done' : 'open',
+          meta: ['#${todo.id}'],
+          category: todo.category,
+          tags: todo.tags,
+          data: {
+            'id': todo.id,
+            'status': todo.isDone ? 'done' : 'open',
+            'created': todo.createdAt.toIso8601String(),
+            'done_at': todo.doneAt?.toIso8601String(),
+          },
         ),
     ];
     return [
       BotReply(
         '$scope${filterNote(filters)} — ${_count(todos.length)}',
-        list: ReplyList(cards),
+        list: ReplyList(
+          cards,
+          bot: 'todo_list',
+          summary: {'scope': scope, 'count': todos.length},
+        ),
       ),
     ];
   }
