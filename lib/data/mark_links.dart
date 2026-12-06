@@ -32,10 +32,10 @@ void linkTags(
   final table = identifier(linkTable);
   final column = identifier(ownerColumn);
   for (final tagId in tagIds) {
-    db.execute(
-      'insert or ignore into $table ($column, tag_id) values (?, ?)',
-      [entryId, tagId],
-    );
+    db.execute('insert or ignore into $table ($column, tag_id) values (?, ?)', [
+      entryId,
+      tagId,
+    ]);
   }
 }
 
