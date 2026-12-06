@@ -8,6 +8,7 @@ import 'package:sqlite3/sqlite3.dart';
 import '../models/models.dart';
 import 'atomic.dart';
 import 'finance_store.dart';
+import 'mark_links.dart';
 import 'todo_store.dart';
 import 'undo.dart';
 
@@ -295,13 +296,7 @@ class SessionStore {
         [label, at.millisecondsSinceEpoch, categoryId],
       );
       id = _db.lastInsertRowId;
-      for (final tagId in tagIds) {
-        _db.execute(
-          'insert or ignore into session_tags (session_id, tag_id) '
-          'values (?, ?)',
-          [id, tagId],
-        );
-      }
+      linkTags(_db, 'session_tags', 'session_id', id, tagIds);
     });
     return _one('select * from sessions where id = ?', [id])!;
   }
@@ -329,13 +324,7 @@ class SessionStore {
         ],
       );
       id = _db.lastInsertRowId;
-      for (final tagId in tagIds) {
-        _db.execute(
-          'insert or ignore into session_tags (session_id, tag_id) '
-          'values (?, ?)',
-          [id, tagId],
-        );
-      }
+      linkTags(_db, 'session_tags', 'session_id', id, tagIds);
     });
     return _one('select * from sessions where id = ?', [id])!;
   }
@@ -368,14 +357,8 @@ class SessionStore {
       categoryId,
       id,
     ]);
-    _db.execute('delete from session_tags where session_id = ?', [id]);
-    for (final tagId in tagIds) {
-      _db.execute(
-        'insert or ignore into session_tags (session_id, tag_id) '
-        'values (?, ?)',
-        [id, tagId],
-      );
-    }
+    clearTags(_db, 'session_tags', 'session_id', id);
+    linkTags(_db, 'session_tags', 'session_id', id, tagIds);
   });
 
   /// Moves an entry's absolute start and/or end. The end is never cleared: the
@@ -418,21 +401,10 @@ class SessionStore {
   List<TimeSession> _hydrate(List<Row> rows) {
     if (rows.isEmpty) return const [];
 
-    final categories = {
-      for (final row in _db.select('select id, name from categories'))
-        row['id'] as int: row['name'] as String,
-    };
-    final ids = rows.map((row) => row['id'] as int).toList();
-    final tags = <int, List<String>>{};
-    final marks = List.filled(ids.length, '?').join(', ');
-    for (final row in _db.select(
-      'select st.session_id as session_id, t.name as name from session_tags st '
-      'join tags t on t.id = st.tag_id '
-      'where st.session_id in ($marks) order by t.name',
-      ids,
-    )) {
-      (tags[row['session_id'] as int] ??= []).add(row['name'] as String);
-    }
+    final categories = categoryNames(_db);
+    final tags = tagNames(_db, 'session_tags', 'session_id', [
+      for (final row in rows) row['id'] as int,
+    ]);
 
     return [
       for (final row in rows)

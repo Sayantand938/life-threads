@@ -2,6 +2,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../models/models.dart';
 import 'atomic.dart';
+import 'mark_links.dart';
 
 /// Money movements. They live in the sessions' database so `#tag` and
 /// `@category` mean the same thing in every thread, and amounts are integer
@@ -53,13 +54,7 @@ class FinanceStore {
         [kind.name, amount, label, at.millisecondsSinceEpoch, categoryId],
       );
       id = _db.lastInsertRowId;
-      for (final tagId in tagIds) {
-        _db.execute(
-          'insert or ignore into transaction_tags (transaction_id, tag_id) '
-          'values (?, ?)',
-          [id, tagId],
-        );
-      }
+      linkTags(_db, 'transaction_tags', 'transaction_id', id, tagIds);
     });
     return _hydrate(_db.select('select * from transactions where id = ?', [id]))
         .single;
@@ -85,13 +80,7 @@ class FinanceStore {
       [kind.name, amount, label, categoryId, id],
     );
     _db.execute('delete from transaction_tags where transaction_id = ?', [id]);
-    for (final tagId in tagIds) {
-      _db.execute(
-        'insert or ignore into transaction_tags (transaction_id, tag_id) '
-        'values (?, ?)',
-        [id, tagId],
-      );
-    }
+    linkTags(_db, 'transaction_tags', 'transaction_id', id, tagIds);
   });
 
   void remove(int id) =>
@@ -133,21 +122,10 @@ class FinanceStore {
   List<Transaction> _hydrate(List<Row> rows) {
     if (rows.isEmpty) return const [];
 
-    final categories = {
-      for (final row in _db.select('select id, name from categories'))
-        row['id'] as int: row['name'] as String,
-    };
-    final ids = rows.map((row) => row['id'] as int).toList();
-    final tags = <int, List<String>>{};
-    final marks = List.filled(ids.length, '?').join(', ');
-    for (final row in _db.select(
-      'select tt.transaction_id as id, t.name as name from transaction_tags tt '
-      'join tags t on t.id = tt.tag_id '
-      'where tt.transaction_id in ($marks) order by t.name',
-      ids,
-    )) {
-      (tags[row['id'] as int] ??= []).add(row['name'] as String);
-    }
+    final categories = categoryNames(_db);
+    final tags = tagNames(_db, 'transaction_tags', 'transaction_id', [
+      for (final row in rows) row['id'] as int,
+    ]);
 
     return [
       for (final row in rows)

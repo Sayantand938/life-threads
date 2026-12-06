@@ -2,6 +2,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../models/models.dart';
 import 'atomic.dart';
+import 'mark_links.dart';
 
 /// The todo list, in the sessions' database so the labels are shared and an
 /// `@category` means the same in every thread.
@@ -45,12 +46,7 @@ class TodoStore {
         [text, at.millisecondsSinceEpoch, categoryId],
       );
       id = _db.lastInsertRowId;
-      for (final tagId in tagIds) {
-        _db.execute(
-          'insert or ignore into todo_tags (todo_id, tag_id) values (?, ?)',
-          [id, tagId],
-        );
-      }
+      linkTags(_db, 'todo_tags', 'todo_id', id, tagIds);
     });
     return find(id)!;
   }
@@ -81,12 +77,7 @@ class TodoStore {
       id,
     ]);
     _db.execute('delete from todo_tags where todo_id = ?', [id]);
-    for (final tagId in tagIds) {
-      _db.execute(
-        'insert or ignore into todo_tags (todo_id, tag_id) values (?, ?)',
-        [id, tagId],
-      );
-    }
+    linkTags(_db, 'todo_tags', 'todo_id', id, tagIds);
   });
 
   void complete(int id, DateTime at) => _db.execute(
@@ -122,12 +113,7 @@ class TodoStore {
         ],
       );
       id = _db.lastInsertRowId;
-      for (final tagId in tagIds) {
-        _db.execute(
-          'insert or ignore into todo_tags (todo_id, tag_id) values (?, ?)',
-          [id, tagId],
-        );
-      }
+      linkTags(_db, 'todo_tags', 'todo_id', id, tagIds);
     });
     return find(id)!;
   }
@@ -138,21 +124,10 @@ class TodoStore {
   List<Todo> _hydrate(List<Row> rows) {
     if (rows.isEmpty) return const [];
 
-    final categories = {
-      for (final row in _db.select('select id, name from categories'))
-        row['id'] as int: row['name'] as String,
-    };
-    final ids = rows.map((row) => row['id'] as int).toList();
-    final tags = <int, List<String>>{};
-    final marks = List.filled(ids.length, '?').join(', ');
-    for (final row in _db.select(
-      'select tt.todo_id as id, t.name as name from todo_tags tt '
-      'join tags t on t.id = tt.tag_id '
-      'where tt.todo_id in ($marks) order by t.name',
-      ids,
-    )) {
-      (tags[row['id'] as int] ??= []).add(row['name'] as String);
-    }
+    final categories = categoryNames(_db);
+    final tags = tagNames(_db, 'todo_tags', 'todo_id', [
+      for (final row in rows) row['id'] as int,
+    ]);
 
     return [
       for (final row in rows)
