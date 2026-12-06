@@ -1,0 +1,315 @@
+# STATUS
+
+**Life Threads** — a desktop/mobile chat app where each sidebar entry is a bot that
+answers slash commands. Three bots are live: Time Tracker, Finance Tracker, Todo List.
+
+Last updated: 2026-12-06
+
+## What works
+
+| Bot | Commands |
+|---|---|
+| Time Tracker Bot | `/start <label> [#tag] [@category]`, `/stop`, `/status`, `/cancel`, `/list [day] [filters]`, `/tag <list\|add\|rename\|delete>`, `/category <…>`, `/help` |
+| Finance Tracker Bot | `/income <amount> <label> [@category] [#tag…]`, `/expense <amount> <label> [@category] [#tag…]`, `/list [day] [filters]`, `/help` |
+| Todo List Bot | `/add <task> [@category] [#tag…]`, `/list [open\|done\|all] [filters]`, `/done <id>`, `/rm <id>`, `/help` |
+| Any thread | `/clear`, `/cls` — empties the conversation |
+
+- **One session at a time.** `/start` while a session runs is refused and points at
+  `/stop` or `/cancel`. The database enforces it too (trigger `one_running`), so no
+  code path can create a second running row.
+- **Tags (`#focus`) and one category (`@work`) per entry**, written inline. Both must
+  exist first (`/tag add`, `/category add`) — an unknown label is refused, so a typo
+  cannot quietly invent a tag. The registry is shared by all three bots: a tag added
+  from one thread is available in the others.
+- **Labels are managed by id.** Sessions, transactions and todos point at the registry,
+  so `/tag rename focus deep` renames it on every past entry at once. Deleting a label
+  drops the link only: the entries keep their data. The usage count in `/tag list` and
+  in the delete warning spans all three tables.
+- **`/list` takes a day and a filter.** The day is `today`, `yesterday` or
+  `YYYY-MM-DD` (an impossible date such as `2026-02-31` is rejected rather than rolled
+  forward into March). The filter is any number of `#tag` / `@category` terms joined by
+  `and` (default, all must match) or `or` (any). The line above the cards echoes the
+  filter that produced it. A lone `#` or `@` names nothing, so it is dropped rather
+  than read as a filter that matches no entry.
+- **Money is stored in minor units** (`transactions.amount`, integer) and written
+  plainly — `12`, `12.5`, `12.50` — so no total drifts and a bad amount is refused
+  rather than guessed. The display symbol is `AppConfig.currency`. An amount over
+  ₹10,000,000,000 is refused with the usage line: past that the ×100 into minor
+  units overflows an integer and would wrap negative, and a number that long is a
+  typo, not a payment.
+- **A command that throws answers with one apology line** (`BotEngine.failureReply`)
+  instead of a traceback, and the message the user typed stays in the composer's
+  history rather than being swallowed. `ChatThread.say` catches it, so a handler
+  bug is a bad reply and not a dead screen — the guard, not the fix.
+- **`/list` for money** shows the day's entries with a net footer plus an
+  In/Out summary line.
+- **`/list` for todos** shows the open items as `#id` + task, so `/done 2` has an id to
+  use; `done` and `all` widen the scope.
+- **Sessions persist** in SQLite; chat messages do not, by design. Nothing anyone types
+  is written to disk. `/clear` therefore loses nothing but the visible conversation.
+- **Midnight-spanning sessions** are stored as one row with absolute start/end. `/list`
+  clips each row to the day and marks it `~`, so a 23:00→01:30 session counts 1h on
+  both days and the totals add up. `/stop` reports the whole span plus the split.
+- **Replies carry real icons**, not emoji glyphs: the bot passes an `IconData` in
+  `BotReply` and the bubble draws it in a chip beside the text.
+- **Bot replies are cards**: white surface, hairline border, icon chip.
+- **`/list` answers with card rows, never a column grid.** Each entry is one `ReplyCard`:
+  the title (a task, a session label, a transaction label) with its figure — a duration
+  or an amount — right-aligned on the same line, then a muted second line with the
+  entry's details (`09:00-10:30 · @work · #focus`). A day's total closes the list under a
+  rule. Alternating tint keeps a wrapped title attached to its own entry.
+  - Why not a table: five columns need ~510dp, and a `Table` cannot shrink below its
+    columns, so on a phone the two label columns fell off the edge behind a sideways
+    scroller — the columns you read least were the ones you had to swipe for. A card
+    wraps instead, needs no scroller at any width, and shows every column at once.
+  - The same layout is used on a phone and on a 1280dp monitor: there is no second
+    renderer to keep in step, and one widget test covers what the bot sends.
+  - `BotText` still formats the values (clock, duration, money, marks); the widget only
+    lays them out. There is no string-list renderer left to drift from the widget.
+- **Cards take more of a narrow window** below `AppConfig.sidebarBreakpoint` (0.92 of the
+  width instead of 0.76) so a title and its figure both fit on one line.
+
+### Keyboard and suggestions
+
+- **`/` focuses the composer** from anywhere in the window and pre-fills the slash, with
+  the caret after it. It is a window-level `HardwareKeyboard` handler, so it works even
+  when nothing at all has focus — a widget-level handler never sees the key in that
+  case. While the caret is already in the field the shortcut stands down and `/` is
+  just a character — and so it does while another route (Settings, the replace dialog)
+  is on top, which owns the keyboard until it closes.
+- **Typing `/` lists the commands** above the composer, narrowing as the word grows and
+  disappearing once the command name is complete or arguments start. Picking one
+  completes the text (`/tag` → `/tag `) instead of sending it. The list is
+  manifest-driven, so a new bot gets it without any UI work, and the conversation's own
+  `/clear` and `/cls` appear in it too.
+- Tap-only: no ↑ / ↓ / Enter navigation yet.
+
+### Settings, themes and backup
+
+- **Five themes** — Paper, Slate, Sage, Ink and Midnight, the last two dark. A
+  `ThemePreset` names only its base hues; `Palette` (a `ThemeExtension`) derives every
+  other tone once, so widgets read `Palette.of(context)` and nothing mixes a colour by
+  hand. Choosing one repaints every window at the same moment.
+- **The choice is remembered** in the `settings` table of the same SQLite file, under
+  the key `theme`. An unknown or missing value falls back to Paper, so an old or
+  hand-edited row cannot leave the app unthemed.
+- **Backup is one JSON file.** `SessionStore.backup()` dumps every table the app owns —
+  ids included — as `{app, version, exportedAt, tables}`; `restore()` replaces them all
+  inside one transaction. A restore is a copy, not a merge: labels, entries and the
+  theme come back pointing at the same rows.
+- **A restore is validated before it deletes anything.** The payload must name the app,
+  and every row's column names are checked against the real schema first, so a
+  hand-edited file cannot inject SQL. A row that breaks a constraint (a zero amount, a
+  second running session) rolls the whole import back and the old data stays. A payload
+  whose `version` is newer than this app's is refused outright: a partial restore of
+  columns this build has never seen is worse than none.
+- **An entry and its labels are written in one transaction** (`lib/data/atomic.dart`),
+  so a refused tag id leaves no entry behind rather than a row that lost some of its
+  labels. Same helper for sessions, transactions and todos.
+- **A database that will not open says so.** `main.dart` catches the failure and paints
+  the reason instead of a blank window — nothing in the app works without that file.
+- **Export asks where to save** (`file_selector`). On a platform with no save dialog
+  (Android) the file goes to the app's documents folder and the path is reported;
+  import always uses the open dialog. Both report the outcome in a snackbar, and
+  replacing the data asks for confirmation first.
+
+## Stack
+
+Flutter 3.50 / Dart 3.14 · `material_ui` · `google_fonts` (JetBrains Mono) ·
+`sqlite3` 3.9 (sync bindings, SQLite bundled through build hooks) · `path_provider` ·
+`file_selector` (backup save/open dialogs).
+
+No storage or state-management package: engines are plain Dart objects held by
+`ChatThread`, which `ChatScreen` builds once in `initState`.
+
+## Bot scaffold
+
+Every bot subclasses `BotEngine` (`lib/bots/bot_engine.dart`), which owns command
+parsing, dispatch, `/help`, the suggestions and the fallbacks. A bot only declares:
+
+- `title` — the `/help` header
+- `commands` — the manifest (`BotCommand(name, usage, help)`), which *is* the help text,
+  the dispatch table and the suggestion list
+- `handlers` — one function per command, keyed by name, returning `BotReply`s
+  (`help` is built in, so it is not in the map)
+
+`BotEngine.conversationCommands` (`/clear`, `/cls`) is appended to every bot's manifest
+so help and suggestions stay complete; `ChatThread.say` is what actually runs them,
+before the engine sees the message.
+
+`BotEngine.normalize` is the single definition of what the typed text means: it drops
+the whitespace some people put after the slash, so `/ stop` and `/stop` are one
+command. Dispatch, the suggestions and `ChatThread.leadingCommand` all read it, so the
+hint list cannot drift from what the bot actually answers.
+
+`test/bot_engine_test.dart` holds a fake bot written purely against the scaffold, plus a
+parity test over all three real bots: every advertised command has a handler, every
+handler has a command, and `/help` documents both.
+
+**To add a bot:** subclass `BotEngine`, add a `BotKind`, an `AppConfig.bots` entry, and
+one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
+(`lib/bots/args.dart`): `wordsOf`, `parseMarks`, `resolveMarks`, `filtersOf`,
+`matchesMarks`, `parseDay`, `parseAmount`. Shared formatting lives in `BotText`
+(`lib/bots/bot_text.dart`): clock/day/duration/money and marks.
+
+## Layout
+
+| Path | Role |
+|---|---|
+| `lib/main.dart` | opens the session store, holds the chosen theme, hands both to the app; paints the failure screen when the store will not open |
+| `lib/life_threads.dart` | barrel — entry points and tests import only this |
+| `lib/config/app_config.dart` | every theme-independent literal: copy, bots (`BotKind`), spacing, shapes, icons, currency, settings copy |
+| `lib/theme/palette.dart` | the five `ThemePreset`s and the `Palette` extension every widget reads its colours from |
+| `lib/theme/app_theme.dart` | `ThemeData` from a preset: fonts, colour scheme, app bar, the palette extension |
+| `lib/models/bot.dart` | bot identity + `kind`, no behaviour |
+| `lib/models/chat_message.dart` | one bubble: text, side (`fromMe`), optional `icon` |
+| `lib/models/chat_thread.dart` | one conversation: bot, optional engine, `say()` and the clear commands |
+| `lib/models/time_session.dart` | `{id, label, start, end, category, tags}` |
+| `lib/models/transaction.dart` | `TransactionKind` and `{id, kind, amount, label, at, category, tags}` |
+| `lib/models/todo.dart` | `{id, text, createdAt, doneAt, category, tags}` |
+| `lib/models/taxonomy.dart` | `Taxonomy.tag` / `.category` and the `Label` they share |
+| `lib/models/reply_card.dart` | `ReplyCard` (title, figure, muted meta) and the `ReplyList` a bot sends |
+| `lib/bots/bot_engine.dart` | scaffold: `BotCommand`, `BotReply`, `BotHandler`, dispatch, help, `suggest`, conversation commands |
+| `lib/bots/args.dart` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and amount |
+| `lib/bots/bot_text.dart` | clock/day/duration/money formatting and the `@category #tag` marks |
+| `lib/bots/bot_registry.dart` | sidebar `BotKind` → engine, the one wiring point |
+| `lib/bots/time_bot.dart` | Time Tracker commands, labels, midnight notes |
+| `lib/bots/finance_bot.dart` | income/expense entries and the day ledger |
+| `lib/bots/todo_bot.dart` | add/list/done/rm over the todo table |
+| `lib/data/session_store.dart` | SQLite: schema, migrations, sessions, the label registry, settings, the backup/restore pair |
+| `lib/data/finance_store.dart` | `transactions` + `transaction_tags` |
+| `lib/data/todo_store.dart` | `todos` + `todo_tags` |
+| `lib/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
+| `lib/data/atomic.dart` | the one-transaction helper the three stores write entries through |
+| `lib/screens/chat_screen.dart` | sidebar/panel wiring, the `/` shortcut, picking a suggestion, sending, the settings button |
+| `lib/screens/settings_screen.dart` | the theme picker and the export/import buttons |
+| `lib/widgets/chat_panel.dart` | header, message list, suggestion list, composer |
+| `lib/widgets/command_palette.dart` | the suggestion rows |
+| `lib/widgets/message_bubble.dart` | mine is a tailed bubble; a bot's is a card with its icon in a chip, both vertically centred |
+| `lib/widgets/reply_list_view.dart` | draws a `ReplyList`: two-line cards on a tinted plate, total under a rule |
+| `lib/widgets/message_composer.dart` | the field and send button (owns the focus node), vertically centred |
+| `lib/widgets/thread_sidebar.dart` | the bot list, a drawer on narrow screens |
+| `lib/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
+| `test/*` | 82 tests across 9 files |
+
+Test files: `time_bot_test.dart` (commands, labels, filters, midnight split, icons),
+`finance_bot_test.dart` (amounts, labels, day ledger, filters), `todo_bot_test.dart`
+(add/list/done/rm, scopes, filters), `bot_engine_test.dart` (scaffold, suggestions,
+parity, `BotText`, `ChatThread.say` and `/clear`), `session_store_test.dart`
+(persistence, trigger, migration, labels across tables, chat-not-stored),
+`settings_test.dart` (the five themes, the persisted choice, backup round trips and
+refusals, the settings screen), `composer_shortcut_test.dart` (shortcut, palette),
+`time_bot_chat_test.dart` and `widget_test.dart` (the UI paths).
+
+## Database
+
+`sessions.db`, opened by `SessionStore.open()` under the platform app-support
+directory (`path_provider`). Created and migrated on first run; `user_version` tracks
+the v0 → v1 schema, and tables added since are `create table if not exists` in
+`FinanceStore.createTables` / `TodoStore.createTables`, which run on every open.
+
+```sql
+create table sessions (
+  id integer primary key autoincrement,
+  label text not null,
+  start_at integer not null,           -- ms since epoch
+  end_at integer,                      -- null while running
+  category_id integer references categories(id) on delete set null
+);
+create table tags       (id integer primary key autoincrement, name text not null unique collate nocase);
+create table categories (id integer primary key autoincrement, name text not null unique collate nocase);
+create table session_tags (
+  session_id integer not null references sessions(id) on delete cascade,
+  tag_id     integer not null references tags(id)     on delete cascade,
+  primary key (session_id, tag_id)
+);
+
+create table transactions (
+  id integer primary key autoincrement,
+  kind text not null check (kind in ('income', 'expense')),
+  amount integer not null check (amount > 0),   -- minor units
+  label text not null,
+  at integer not null,                          -- ms since epoch
+  category_id integer references categories(id) on delete set null
+);
+create table transaction_tags (
+  transaction_id integer not null references transactions(id) on delete cascade,
+  tag_id         integer not null references tags(id)         on delete cascade,
+  primary key (transaction_id, tag_id)
+);
+
+create table todos (
+  id integer primary key autoincrement,
+  text text not null,
+  created_at integer not null,
+  done_at integer,                              -- null while open
+  category_id integer references categories(id) on delete set null
+);
+create table todo_tags (
+  todo_id integer not null references todos(id) on delete cascade,
+  tag_id  integer not null references tags(id)  on delete cascade,
+  primary key (todo_id, tag_id)
+);
+
+create table settings (
+  key   text primary key,      -- 'theme' so far
+  value text not null
+);
+```
+
+`settings` is created on every open like the money and todo tables, so it needs no
+schema version. A backup is those eight tables plus `settings` as JSON, ids and all; a
+restore deletes them in reverse dependency order and inserts them in
+`SessionStore.backupTables` order, so a foreign key always has its row.
+
+Instants are epoch ms and displayed in local time, so nothing depends on the device
+zone changing. `pragma foreign_keys = on` is set per connection, which is what makes
+the cascades real. Column names are `snake_case`, Dart stays `camelCase`.
+
+## Checks
+
+```bash
+flutter analyze               # clean
+flutter test                  # 82/82 pass
+flutter build linux --debug   # builds with file_selector; libsqlite3.so ships in the bundle
+```
+
+The build was re-run after the settings/theme work and passes; the app window itself
+was still not launched.
+
+All of the above is **uncommitted**. The only commit in the repo is `bc980d7`
+("Life Threads chat UI with bot sidebar"), the scaffold that predates every bot feature.
+
+## Not verified
+
+- The GUI was not launched — no scripted end-to-end run of the app window, only widget
+  tests and the build. Restarting the app after `/start` should restore the running
+  session; verified at the `SessionStore` level, not through the UI.
+- The send button's vertical centring was changed by inspection (the composer row is
+  centred rather than bottom-aligned); no screenshot or golden test confirms it.
+- Android and Windows builds were not run (`sqlite3` bundles SQLite via build hooks;
+  Linux is the only target proven so far).
+- The v0 → v1 migration is tested against a hand-built old file, not against a database
+  this app actually created before tags existed. The transactions/todos tables are
+  created additively on every open, so they need no migration test.
+- The `/` shortcut and the suggestion list are verified with simulated key events and
+  taps in widget tests, not on a physical desktop keyboard.
+- The settings screen was checked with throwaway golden renders (both a light and a dark
+  theme) that were then deleted; no golden test is committed, so nothing guards it
+  against a styling regression.
+- The card layout was checked with throwaway goldens (Paper and Midnight, 380dp and
+  1000dp) that were then deleted; no golden test is committed. Widget tests cover the
+  three bots' cards at 800dp, a phone at 360dp (fits, no `Table`, no scroll view, the
+  meta line intact) and a 1280dp window (same cards). Nothing has been run on a device.
+- The `file_selector` save and open dialogs were not exercised: the build links them and
+  the fallback path is coded, but no backup has been exported or imported through the
+  GUI on Linux or Android.
+
+## Next
+
+- Filtering by date range (`/list 2026-12-01..07`).
+- Weekly/monthly summary once there is money and time worth reading.
+- Editing a past entry's labels.
+- Undo for a finished session (`/undo`) and for `/rm`.
+- Keyboard navigation in the suggestion list (↑ ↓ Enter) instead of tap only.
+- A scheduled backup, and a one-tap restore of the newest file.

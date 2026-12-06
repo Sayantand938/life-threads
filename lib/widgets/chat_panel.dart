@@ -1,8 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../bots/bot_engine.dart';
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../theme/palette.dart';
 import 'bot_avatar.dart';
+import 'command_palette.dart';
 import 'empty_thread_state.dart';
 import 'message_bubble.dart';
 import 'message_composer.dart';
@@ -11,13 +14,17 @@ class ChatPanel extends StatelessWidget {
   const ChatPanel({
     required this.thread,
     required this.controller,
+    required this.composerFocus,
     required this.onSend,
+    required this.onPickCommand,
     super.key,
   });
 
   final ChatThread thread;
   final TextEditingController controller;
+  final FocusNode composerFocus;
   final VoidCallback onSend;
+  final ValueChanged<BotCommand> onPickCommand;
 
   @override
   Widget build(BuildContext context) {
@@ -40,7 +47,21 @@ class ChatPanel extends StatelessWidget {
                       MessageBubble(message: messages[messages.length - 1 - i]),
                 ),
         ),
-        MessageComposer(controller: controller, onSend: onSend),
+        // Suggestions follow the field without rebuilding the whole screen.
+        ValueListenableBuilder<TextEditingValue>(
+          valueListenable: controller,
+          builder: (context, value, _) {
+            final suggestions =
+                thread.engine?.suggest(value.text) ?? const <BotCommand>[];
+            if (suggestions.isEmpty) return const SizedBox.shrink();
+            return CommandPalette(commands: suggestions, onPick: onPickCommand);
+          },
+        ),
+        MessageComposer(
+          controller: controller,
+          focusNode: composerFocus,
+          onSend: onSend,
+        ),
       ],
     );
   }
@@ -62,7 +83,7 @@ class _BotHeader extends StatelessWidget {
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: AppConfig.ink.withValues(alpha: 0.08),
+            color: Palette.of(context).divider,
             width: AppConfig.hairline,
           ),
         ),
@@ -70,7 +91,7 @@ class _BotHeader extends StatelessWidget {
       child: Row(
         children: [
           BotAvatar(bot: bot, size: AppConfig.headerAvatarSize),
-          const SizedBox(width: 12),
+          const SizedBox(width: AppConfig.inlineGap),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

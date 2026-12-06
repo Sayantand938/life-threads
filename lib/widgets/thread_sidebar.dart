@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../theme/palette.dart';
 import 'bot_avatar.dart';
 
 class ThreadSidebar extends StatelessWidget {
@@ -20,7 +21,7 @@ class ThreadSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     // Material ancestor so ListTile ink and selection colours paint here.
     return Material(
-      color: AppConfig.sidebarSurface,
+      color: Palette.of(context).sidebarSurface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -67,8 +68,9 @@ class _ThreadTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = Palette.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
+      padding: const EdgeInsets.only(bottom: AppConfig.tightGap),
       child: ListTile(
         dense: true,
         onTap: onTap,
@@ -76,7 +78,7 @@ class _ThreadTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppConfig.tileRadius),
         ),
         selected: active,
-        selectedTileColor: AppConfig.accent.withValues(alpha: 0.1),
+        selectedTileColor: palette.accentWash,
         leading: BotAvatar(bot: thread.bot, size: AppConfig.botAvatarSize),
         title: Text(
           thread.title,

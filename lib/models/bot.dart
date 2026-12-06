@@ -1,8 +1,13 @@
-/// A conversation partner listed in the sidebar. Only the identity is modelled
-/// for now; behaviour comes later.
-class Bot {
-  const Bot({required this.name, required this.tagline});
+/// Which behaviour a sidebar entry runs. The identity and the engine are
+/// separate so the sidebar stays pure data.
+enum BotKind { timeTracker, financeTracker, todoList }
 
+/// A conversation partner listed in the sidebar. Its [kind] selects the engine
+/// that answers slash commands; the rest is presentation.
+class Bot {
+  const Bot({required this.kind, required this.name, required this.tagline});
+
+  final BotKind kind;
   final String name;
   final String tagline;
 

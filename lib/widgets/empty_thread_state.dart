@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
 import '../models/models.dart';
+import '../theme/palette.dart';
 
 class EmptyThreadState extends StatelessWidget {
   const EmptyThreadState({required this.bot, super.key});
@@ -18,7 +19,7 @@ class EmptyThreadState extends StatelessWidget {
           Icon(
             AppConfig.emptyIcon,
             size: AppConfig.emptyIconSize,
-            color: AppConfig.accent.withValues(alpha: 0.5),
+            color: Palette.of(context).accentMuted,
           ),
           const SizedBox(height: 14),
           Text(AppConfig.emptyTitle, style: theme.textTheme.bodyLarge),

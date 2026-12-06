@@ -1,22 +1,29 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../config/app_config.dart';
+import 'palette.dart';
 
 abstract final class AppTheme {
-  static ThemeData build() {
-    final scheme = ColorScheme.fromSeed(seedColor: AppConfig.accent).copyWith(
-      primary: AppConfig.accent,
-      onPrimary: Colors.white,
-      surface: AppConfig.paper,
-      onSurface: AppConfig.ink,
-    );
+  /// Builds the theme for [preset]; the palette travels with it as a
+  /// [ThemeExtension], so every widget reads the same resolved colours.
+  static ThemeData build([ThemePreset preset = ThemePreset.paper]) {
+    final palette = preset.palette;
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: palette.accent,
+          brightness: preset.dark ? Brightness.dark : Brightness.light,
+        ).copyWith(
+          primary: palette.accent,
+          onPrimary: palette.onAccent,
+          surface: palette.paper,
+          onSurface: palette.ink,
+        );
 
     final base = ThemeData(
       colorScheme: scheme,
-      scaffoldBackgroundColor: AppConfig.paper,
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppConfig.paper,
+      scaffoldBackgroundColor: palette.paper,
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.paper,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
         centerTitle: false,
@@ -36,7 +43,7 @@ abstract final class AppTheme {
           bodyMedium: mono.bodyMedium?.copyWith(fontSize: 13),
           labelLarge: mono.labelLarge?.copyWith(fontSize: 12),
         )
-        .apply(bodyColor: AppConfig.ink, displayColor: AppConfig.ink);
+        .apply(bodyColor: palette.ink, displayColor: palette.ink);
 
     return base.copyWith(
       textTheme: textTheme,
@@ -44,6 +51,7 @@ abstract final class AppTheme {
       appBarTheme: base.appBarTheme.copyWith(
         titleTextStyle: textTheme.titleLarge,
       ),
+      extensions: [palette],
     );
   }
 }

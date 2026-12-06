@@ -1,19 +1,26 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../config/app_config.dart';
+import '../theme/palette.dart';
 
 class MessageComposer extends StatelessWidget {
   const MessageComposer({
     required this.controller,
+    required this.focusNode,
     required this.onSend,
     super.key,
   });
 
   final TextEditingController controller;
+
+  /// Held by the screen so `/` can put the caret here from anywhere.
+  final FocusNode focusNode;
+
   final VoidCallback onSend;
 
   @override
   Widget build(BuildContext context) {
+    final palette = Palette.of(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppConfig.gutter,
@@ -24,19 +31,22 @@ class MessageComposer extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.only(left: 18, right: 6, top: 4, bottom: 4),
         decoration: BoxDecoration(
-          color: AppConfig.composerSurface,
+          color: palette.composerSurface,
           borderRadius: BorderRadius.circular(AppConfig.composerRadius),
           border: Border.all(
-            color: AppConfig.ink.withValues(alpha: 0.12),
+            color: palette.border,
             width: AppConfig.composerBorderWidth,
           ),
         ),
         child: Row(
-          crossAxisAlignment: CrossAxisAlignment.end,
+          // Centred so the send button sits on the middle of the single line of
+          // text rather than on the bottom of its box.
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             Expanded(
               child: TextField(
                 controller: controller,
+                focusNode: focusNode,
                 minLines: 1,
                 maxLines: AppConfig.composerMaxLines,
                 textInputAction: TextInputAction.send,
@@ -46,7 +56,7 @@ class MessageComposer extends StatelessWidget {
                   border: InputBorder.none,
                   hintText: AppConfig.composerHint,
                   hintStyle: Theme.of(context).textTheme.bodyLarge
-                      ?.copyWith(color: AppConfig.ink.withValues(alpha: 0.4)),
+                      ?.copyWith(color: palette.hint),
                 ),
               ),
             ),
@@ -58,8 +68,8 @@ class MessageComposer extends StatelessWidget {
                 size: AppConfig.sendIconSize,
               ),
               style: IconButton.styleFrom(
-                backgroundColor: AppConfig.accent,
-                foregroundColor: Colors.white,
+                backgroundColor: palette.accent,
+                foregroundColor: palette.onAccent,
                 minimumSize: const Size.square(AppConfig.sendButtonSize),
               ),
             ),
