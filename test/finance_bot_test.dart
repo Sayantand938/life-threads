@@ -80,15 +80,11 @@ void main() {
     );
   });
 
-  test('a label must exist before it is used, and only one category fits', () {
-    expect(
-      say('/income 10 gift #nope', at(6, 9, 0)),
-      contains('No tag #nope yet. Add it with /tag add nope'),
-    );
-    expect(
-      say('/income 10 gift @nowhere', at(6, 9, 0)),
-      contains('No category @nowhere yet'),
-    );
+  test('a new label is created on the spot, and only one category fits', () {
+    final recorded = say('/income 10 gift #nope @nowhere', at(6, 9, 0));
+    expect(recorded, contains('Recorded ₹10.00 income "gift"'));
+    expect(recorded, contains('@nowhere #nope'));
+    expect(recorded, contains('— created #nope, @nowhere.'));
     expect(
       say('/income 10 gift @a @b', at(6, 9, 0)),
       contains('One category per entry'),

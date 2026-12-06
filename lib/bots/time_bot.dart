@@ -9,7 +9,8 @@ import 'bot_text.dart';
 ///
 /// Sessions keep an absolute start and end, so one that runs past midnight
 /// stays a single row; `/list` splits it when it displays a day. Tags are
-/// written `#like-this` and there is at most one `@category` per session.
+/// written `#like-this` and there is at most one `@category` per session; an
+/// unknown one is created on the spot rather than refused.
 class TimeBot extends BotEngine {
   TimeBot(this._store);
 
@@ -52,7 +53,8 @@ class TimeBot extends BotEngine {
   @override
   String get helpNote =>
       'One session runs at a time; one @category per session, any number of\n'
-      '#tags. Tags and categories must exist first (/tag add, /category add).\n'
+      '#tags. A #tag or @category is created the first time you write it\n'
+      '(/tag add and /category add still work).\n'
       'A session that crosses midnight is kept whole and split across days.\n'
       '/list filters: /list #focus @work and — both; or — either.';
 
@@ -70,7 +72,6 @@ class TimeBot extends BotEngine {
       );
     }
     final resolved = resolveMarks(_store, marks);
-    if (resolved.error case final error?) return BotReply(error);
 
     final label = marks.words.isEmpty ? 'untitled' : marks.words.join(' ');
     final session = _store.start(
@@ -80,7 +81,8 @@ class TimeBot extends BotEngine {
       tagIds: resolved.tagIds,
     );
     return BotReply(
-      'Started "${session.label}"${_marks(session)} at ${BotText.clock(now)}.',
+      'Started "${session.label}"${_marks(session)} at '
+      '${BotText.clock(now)}${createdNote(resolved.created)}.',
       icon: AppConfig.startIcon,
     );
   }

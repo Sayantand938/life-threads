@@ -8,8 +8,9 @@ import 'bot_text.dart';
 /// The Todo List Bot: put tasks on the list, tick them off, delete them.
 ///
 /// A task takes the same trailing marks as `/start`: one `@category`, any
-/// number of `#tags`, both of which must exist. `/list` shows the open items by
-/// default and filters them with `#tag` / `@category` and `and` / `or`.
+/// number of `#tags`, created on the spot when they are new. `/list` shows the
+/// open items by default and filters them with `#tag` / `@category` and `and` /
+/// `or`.
 class TodoBot extends BotEngine {
   TodoBot(this._store);
 
@@ -52,8 +53,9 @@ class TodoBot extends BotEngine {
 
   @override
   String get helpNote =>
-      'Ids come from /list. #tags and @categories must exist first (/tag add,\n'
-      '/category add). /list shows open items; add done or all for the rest.';
+      'Ids come from /list. A #tag or @category is created the first time you\n'
+      'write it (/tag add and /category add still work). /list shows open\n'
+      'items; add done or all for the rest.';
 
   BotReply _add(String args, DateTime now) {
     final marks = parseMarks(args);
@@ -67,7 +69,6 @@ class TodoBot extends BotEngine {
       );
     }
     final resolved = resolveMarks(_store, marks);
-    if (resolved.error case final error?) return BotReply(error);
 
     final todo = _store.todos.add(
       marks.words.join(' '),
@@ -77,7 +78,8 @@ class TodoBot extends BotEngine {
     );
     return BotReply(
       'Added #${todo.id} "${todo.text}"'
-      '${BotText.marks(todo.category, todo.tags)}.',
+      '${BotText.marks(todo.category, todo.tags)}'
+      '${createdNote(resolved.created)}.',
       icon: AppConfig.addIcon,
     );
   }

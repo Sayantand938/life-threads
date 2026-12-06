@@ -61,7 +61,7 @@ void main() {
     expect(card.figure, isNull);
   });
 
-  test('a task takes labels, which must exist', () {
+  test('a task takes labels, and a new one is created on the spot', () {
     labels.handle('/tag add errand', now: at(6, 8, 0));
     labels.handle('/category add home', now: at(6, 8, 0));
 
@@ -69,7 +69,13 @@ void main() {
       say('/add buy stamps #errand @home', at(6, 9, 0)),
       contains('Added #1 "buy stamps" @home #errand'),
     );
-    expect(say('/add x #nope', at(6, 9, 0)), contains('No tag #nope yet'));
+    final invented = say('/add post the letter #post @errand2', at(6, 9, 0));
+    expect(invented, contains('Added #2 "post the letter"'));
+    expect(invented, contains('— created #post, @errand2.'));
+    expect(
+      labels.handle('/tag list', now: at(6, 9, 1)).first.text,
+      contains('#post'),
+    );
     expect(say('/add #nope', at(6, 9, 0)), contains('Usage: /add'));
     expect(say('/add x @a @b', at(6, 9, 0)), contains('One category per todo'));
   });

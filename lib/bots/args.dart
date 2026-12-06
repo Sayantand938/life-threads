@@ -30,39 +30,40 @@ Marks parseMarks(String args) {
   return (words: words, tags: tags, categories: categories);
 }
 
-/// The ids behind the marks, or the reply saying which name is not registered
-/// yet — a typo is refused rather than quietly inventing a label. The caller
-/// rejects more than one `@category` before asking.
-({List<int> tagIds, int? categoryId, String? error}) resolveMarks(
+/// The ids behind the marks, creating any label the store does not know yet.
+///
+/// `@abc` is a category and `#def` a tag; the user wrote them, so they exist —
+/// refusing the entry over a name it has never seen cost more than the name did.
+/// [created] lists what this call invented (`#def`), so the reply can say so.
+/// The caller rejects more than one `@category` before asking.
+({List<int> tagIds, int? categoryId, List<String> created}) resolveMarks(
   SessionStore store,
   Marks marks,
 ) {
-  final tagIds = <int>[];
-  for (final name in marks.tags) {
-    final tag = store.label(Taxonomy.tag, name);
-    if (tag == null) {
-      return (
-        tagIds: const [],
-        categoryId: null,
-        error: 'No tag #$name yet. Add it with /tag add $name.',
-      );
-    }
-    tagIds.add(tag.id);
+  final created = <String>[];
+
+  int ensure(Taxonomy kind, String name) {
+    // Collate nocase in the table, so `@Work` finds `@work` and no second row
+    // is written for a name that differs only in case.
+    final existing = store.label(kind, name);
+    if (existing != null) return existing.id;
+    final added = store.addLabel(kind, name);
+    created.add('${kind.sigil}${added.name}');
+    return added.id;
   }
-  if (marks.categories.isEmpty) {
-    return (tagIds: tagIds, categoryId: null, error: null);
-  }
-  final name = marks.categories.single;
-  final category = store.label(Taxonomy.category, name);
-  if (category == null) {
-    return (
-      tagIds: tagIds,
-      categoryId: null,
-      error: 'No category @$name yet. Add it with /category add $name.',
-    );
-  }
-  return (tagIds: tagIds, categoryId: category.id, error: null);
+
+  return (
+    tagIds: [for (final name in marks.tags) ensure(Taxonomy.tag, name)],
+    categoryId: marks.categories.isEmpty
+        ? null
+        : ensure(Taxonomy.category, marks.categories.single),
+    created: created,
+  );
 }
+
+/// " — created #def, @abc" for the labels a command invented, or nothing.
+String createdNote(List<String> created) =>
+    created.isEmpty ? '' : ' — created ${created.join(', ')}';
 
 /// What `/list` narrows to: the `#tag` / `@category` [terms], whether matching
 /// any of them is enough ([any], from the `or` keyword — the last `and`/`or`

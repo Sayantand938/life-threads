@@ -9,7 +9,8 @@ import 'bot_text.dart';
 ///
 /// Amounts are written plainly (12, 12.5, 12.50) and stored in minor units, so
 /// a total never drifts. Both entry commands take the same trailing marks as
-/// `/start`: one `@category`, any number of `#tags`, all of which must exist.
+/// `/start`: one `@category`, any number of `#tags`, created on the spot when
+/// they are new.
 class FinanceBot extends BotEngine {
   FinanceBot(this._store);
 
@@ -47,8 +48,9 @@ class FinanceBot extends BotEngine {
 
   @override
   String get helpNote =>
-      'Amounts are plain numbers, e.g. 12.50. A #tag or @category must exist\n'
-      'first (/tag add, /category add). /list reads a day and filters it:\n'
+      'Amounts are plain numbers, e.g. 12.50. A #tag or @category is created\n'
+      'the first time you write it (/tag add and /category add still work).\n'
+      '/list reads a day and filters it:\n'
       '/list #focus @work and — both; or — either.';
 
   BotReply _record(TransactionKind kind, String args, DateTime now) {
@@ -70,7 +72,6 @@ class FinanceBot extends BotEngine {
       );
     }
     final resolved = resolveMarks(_store, marks);
-    if (resolved.error case final error?) return BotReply(error);
 
     final label = marks.words.isEmpty ? 'untitled' : marks.words.join(' ');
     final entry = _store.finance.add(
@@ -83,7 +84,8 @@ class FinanceBot extends BotEngine {
     );
     return BotReply(
       'Recorded ${BotText.money(entry.amount)} ${kind.name} '
-      '"${entry.label}"${BotText.marks(entry.category, entry.tags)}.',
+      '"${entry.label}"${BotText.marks(entry.category, entry.tags)}'
+      '${createdNote(resolved.created)}.',
       icon: kind == TransactionKind.income
           ? AppConfig.incomeIcon
           : AppConfig.expenseIcon,

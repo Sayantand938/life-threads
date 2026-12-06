@@ -150,17 +150,24 @@ void main() {
     expect(table, contains('#focus'));
   });
 
-  test('an unknown tag or category is refused before anything is created', () {
+  test('an unknown tag or category is created and the session starts', () {
+    final started = say('/start doing some work @abc #def', at(6, 9, 0));
+    expect(started, contains('Started "doing some work" @abc #def at 09:00'));
+    expect(started, contains('— created #def, @abc.'));
+
+    // created once: the next entry under the same names invents nothing
+    say('/stop', at(6, 9, 30));
     expect(
-      say('/start deep work #nope', at(6, 9, 0)),
-      contains('No tag #nope yet. Add it with /tag add nope'),
+      say('/start again @abc #def', at(6, 10, 0)),
+      isNot(contains('created')),
     );
+
+    // and it is a label now, case-insensitively, with no second row
+    expect(say('/tag list', at(6, 10, 1)), contains('#def — 2 entries'));
     expect(
-      say('/start deep work @nowhere', at(6, 9, 1)),
-      contains('No category @nowhere yet'),
+      say('/category add abc', at(6, 10, 2)),
+      contains('already a category'),
     );
-    expect(say('/status', at(6, 9, 2)), contains('No sessions yet'));
-    expect(say('/list', at(6, 9, 3)), contains('Nothing tracked today yet'));
   });
 
   test('one category per session', () {
