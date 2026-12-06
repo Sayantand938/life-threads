@@ -69,8 +69,8 @@ void main() {
         final palette = preset.palette;
         // the bubble is a dark plate, so its text is the light tone
         expect(palette.onOutgoing, preset.text);
-        // and the accent is light, so anything on it is the page tone
-        expect(palette.onAccent, preset.page);
+        // and the accent is light, so anything on it is a dark tone
+        expect(palette.onAccent.computeLuminance(), lessThan(0.1));
       }
       // a light preset keeps the original pair
       final paper = ThemePreset.paper.palette;

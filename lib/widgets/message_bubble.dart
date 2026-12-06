@@ -55,9 +55,9 @@ class MessageBubble extends StatelessWidget {
   );
 
   BoxDecoration _card(Palette palette) => BoxDecoration(
-    color: palette.cardSurface,
+    color: palette.surface,
     borderRadius: BorderRadius.circular(AppConfig.cardRadius),
-    border: Border.all(color: palette.border, width: AppConfig.hairline),
+    border: Border.all(color: palette.line, width: AppConfig.hairline),
   );
 }
 

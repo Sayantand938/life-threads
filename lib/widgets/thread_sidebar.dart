@@ -5,6 +5,9 @@ import '../models/models.dart';
 import '../theme/palette.dart';
 import 'bot_avatar.dart';
 
+/// The bots, as the design's sidebar: the app's mark, a small section label and
+/// one row per bot. A wide window docks it beside the conversation; a narrow one
+/// slides it over the top as a drawer, drawn exactly the same way.
 class ThreadSidebar extends StatelessWidget {
   const ThreadSidebar({
     required this.threads,
@@ -19,33 +22,62 @@ class ThreadSidebar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Material ancestor so ListTile ink and selection colours paint here.
-    return Material(
-      color: Palette.of(context).sidebarSurface,
+    final palette = Palette.of(context);
+    // 12px of sidebar padding plus the row's own 8px, as the design lines up
+    // the mark with the bot rows below it.
+    const inset = AppConfig.sidebarPadding + AppConfig.brandPadX;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.sidebarSurface,
+        border: Border(
+          right: BorderSide(color: palette.line, width: AppConfig.hairline),
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(
-              AppConfig.gutter,
-              AppConfig.gutter,
-              AppConfig.gutter,
-              AppConfig.bubbleGap,
+              inset,
+              AppConfig.gutter + AppConfig.brandTop,
+              inset,
+              AppConfig.brandBottom,
+            ),
+            child: const _Brand(),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(
+              inset,
+              0,
+              inset,
+              AppConfig.brandPadX,
             ),
             child: Text(
               AppConfig.botsLabel,
-              style: Theme.of(context).textTheme.labelLarge,
+              style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: palette.faint,
+              ),
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
-              itemCount: threads.length,
-              itemBuilder: (context, i) => _ThreadTile(
-                thread: threads[i],
-                active: identical(threads[i], activeThread),
-                onTap: () => onSelect(threads[i]),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(
+                AppConfig.sidebarPadding,
+                0,
+                AppConfig.sidebarPadding,
+                AppConfig.sidebarPadding,
               ),
+              children: [
+                for (final thread in threads)
+                  _BotRow(
+                    thread: thread,
+                    active: identical(thread, activeThread),
+                    onTap: () => onSelect(thread),
+                  ),
+              ],
             ),
           ),
         ],
@@ -54,8 +86,39 @@ class ThreadSidebar extends StatelessWidget {
   }
 }
 
-class _ThreadTile extends StatelessWidget {
-  const _ThreadTile({
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: AppConfig.brandMarkSize,
+          height: AppConfig.brandMarkSize,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: palette.accent,
+            borderRadius: BorderRadius.circular(AppConfig.brandMarkRadius),
+          ),
+          child: Icon(
+            AppConfig.brandIcon,
+            size: AppConfig.brandMarkIconSize,
+            color: palette.onAccent,
+          ),
+        ),
+        const SizedBox(width: AppConfig.headGap),
+        Text(AppConfig.appName, style: Theme.of(context).textTheme.titleLarge),
+      ],
+    );
+  }
+}
+
+/// One row: avatar, name and the bot's tagline.
+class _BotRow extends StatelessWidget {
+  const _BotRow({
     required this.thread,
     required this.active,
     required this.onTap,
@@ -69,30 +132,53 @@ class _ThreadTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = Palette.of(context);
+    final corners = BorderRadius.circular(AppConfig.tileRadius);
     return Padding(
-      padding: const EdgeInsets.only(bottom: AppConfig.tightGap),
-      child: ListTile(
-        dense: true,
-        onTap: onTap,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(AppConfig.tileRadius),
-        ),
-        selected: active,
-        selectedTileColor: palette.accentWash,
-        leading: BotAvatar(bot: thread.bot, size: AppConfig.botAvatarSize),
-        title: Text(
-          thread.title,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+      padding: const EdgeInsets.only(bottom: AppConfig.botRowGap),
+      child: Material(
+        color: active ? palette.active : Colors.transparent,
+        borderRadius: corners,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: corners,
+          hoverColor: palette.hover,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppConfig.botRowPadX,
+              vertical: AppConfig.botRowPadY,
+            ),
+            child: Row(
+              children: [
+                BotAvatar(bot: thread.bot, size: AppConfig.botAvatarSize),
+                const SizedBox(width: AppConfig.inlineGap),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        thread.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          fontWeight: active
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                        ),
+                      ),
+                      Text(
+                        thread.bot.tagline,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelLarge?.copyWith(
+                          color: palette.muted,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        subtitle: Text(
-          thread.bot.tagline,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.labelLarge?.copyWith(fontSize: 11),
         ),
       ),
     );

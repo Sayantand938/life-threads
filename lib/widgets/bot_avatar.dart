@@ -23,7 +23,7 @@ class BotAvatar extends StatelessWidget {
       child: Text(
         bot.initial,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          fontSize: size * 0.45,
+          fontSize: size * 0.38,
           fontWeight: FontWeight.w600,
           color: palette.accent,
         ),

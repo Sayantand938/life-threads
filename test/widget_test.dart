@@ -19,7 +19,13 @@ void main() {
 
     for (final index in [0, 1]) {
       final bot = AppConfig.bots[index];
-      expect(find.widgetWithText(ListTile, bot.name), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(ThreadSidebar),
+          matching: find.text(bot.name),
+        ),
+        findsOneWidget,
+      );
     }
   });
 
@@ -56,7 +62,7 @@ void main() {
     await tester.tap(find.byTooltip(AppConfig.sendTooltip));
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(ListTile, _financeBot));
+    await tester.tap(find.text(_financeBot));
     await tester.pump();
 
     // The finance thread starts empty; the time message is not in it.
@@ -67,11 +73,123 @@ void main() {
     await tester.tap(find.byTooltip(AppConfig.sendTooltip));
     await tester.pump();
 
-    await tester.tap(find.widgetWithText(ListTile, _timeBot));
+    await tester.tap(find.text(_timeBot));
     await tester.pump();
 
     expect(find.text('two hours on the app'), findsOneWidget);
     expect(find.text('coffee, 4.50'), findsNothing);
+  });
+
+  testWidgets('a message lines up with the input box', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(LifeThreadsApp(sessions: sessions));
+    await tester.enterText(find.byType(TextField), 'logged two hours');
+    await tester.tap(find.byTooltip(AppConfig.sendTooltip));
+    await tester.pump();
+
+    // The box the input sits in, and the card of a message on each side.
+    final box = tester.getRect(
+      find.descendant(
+        of: find.byType(MessageComposer),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    Rect card({required bool fromMe}) => tester.getRect(
+      find
+          .descendant(
+            of: find.byWidgetPredicate(
+              (widget) =>
+                  widget is MessageBubble && widget.message.fromMe == fromMe,
+            ),
+            matching: find.byType(Container),
+          )
+          .first,
+    );
+
+    final bot = card(fromMe: false);
+    final mine = card(fromMe: true);
+    expect(bot.left, moreOrLessEquals(box.left));
+    expect(mine.right, moreOrLessEquals(box.right));
+    // The list leaves the composer its room, so no message sits behind it.
+    expect(bot.bottom, lessThan(box.top));
+    expect(mine.bottom, lessThan(box.top));
+
+    // The scroll view keeps the pane's full width, so its scrollbar is on the
+    // edge rather than on the composer's right margin.
+    expect(
+      tester
+          .getSize(
+            find.descendant(
+              of: find.byType(ChatPanel),
+              matching: find.byType(ListView),
+            ),
+          )
+          .width,
+      greaterThan(box.width),
+    );
+  });
+
+  testWidgets('a phone keeps the bots in a drawer', (
+    WidgetTester tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 780);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(LifeThreadsApp(sessions: sessions));
+    final finance = find.descendant(
+      of: find.byType(ThreadSidebar),
+      matching: find.text(_financeBot),
+    );
+    expect(find.byType(TextField), findsOneWidget);
+    expect(
+      finance.hitTestable(),
+      findsNothing,
+      reason: 'off-screen by default',
+    );
+
+    // The menu brings the list over the conversation.
+    await tester.tap(find.byTooltip(AppConfig.botsLabel));
+    await tester.pumpAndSettle();
+    expect(finance.hitTestable(), findsOneWidget);
+
+    // Picking a bot switches the thread and puts the list away again.
+    await tester.tap(finance);
+    await tester.pumpAndSettle();
+    expect(finance.hitTestable(), findsNothing);
+    expect(find.text(AppConfig.emptyHint(AppConfig.bots[1])), findsOneWidget);
+
+    // Narrow gutters: the box gets the width, the chrome stays out of its way.
+    final box = tester.getRect(
+      find.descendant(
+        of: find.byType(MessageComposer),
+        matching: find.byType(GlassSurface),
+      ),
+    );
+    expect(box.width, moreOrLessEquals(390 - 2 * AppConfig.narrowInset));
+    final pill = tester.getRect(
+      find
+          .ancestor(
+            of: find.descendant(
+              of: find.byType(ChatPanel),
+              matching: find.text(_financeBot),
+            ),
+            matching: find.byType(GlassSurface),
+          )
+          .first,
+    );
+    expect(
+      pill.right,
+      lessThanOrEqualTo(
+        tester.getRect(find.byTooltip(AppConfig.settingsTooltip)).left,
+      ),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a store that will not open says so instead of nothing', (

@@ -17,10 +17,13 @@ Last updated: 2026-12-06
 - **One session at a time.** `/start` while a session runs is refused and points at
   `/stop` or `/cancel`. The database enforces it too (trigger `one_running`), so no
   code path can create a second running row.
-- **Tags (`#focus`) and one category (`@work`) per entry**, written inline. Both must
-  exist first (`/tag add`, `/category add`) — an unknown label is refused, so a typo
-  cannot quietly invent a tag. The registry is shared by all three bots: a tag added
-  from one thread is available in the others.
+- **Tags (`#focus`) and one category (`@work`) per entry**, written inline. A name the
+  registry has never seen is created on the spot, case-insensitively — `/start doing
+  some work @abc #def` starts the timer and answers `— created #def, @abc`. `/tag add`
+  and `/category add` still work; the registry is shared by all three bots, so a tag
+  written in one thread is available in the others. Only the commands that *record*
+  something create labels: a `/list` filter matches names, it never invents them, so a
+  mistyped filter shows an empty day rather than growing the registry.
 - **Labels are managed by id.** Sessions, transactions and todos point at the registry,
   so `/tag rename focus deep` renames it on every past entry at once. Deleting a label
   drops the link only: the entries keep their data. The usage count in `/tag list` and
@@ -52,7 +55,26 @@ Last updated: 2026-12-06
   both days and the totals add up. `/stop` reports the whole span plus the split.
 - **Replies carry real icons**, not emoji glyphs: the bot passes an `IconData` in
   `BotReply` and the bubble draws it in a chip beside the text.
-- **Bot replies are cards**: white surface, hairline border, icon chip.
+- **The shell follows the design in `mockups/`** (`index.html`, `settings.html` and
+  their two stylesheets): no app bar, a floating pill header over the conversation, a
+  round settings button in the pane's corner, a brand row above the bot list, and one
+  accent per theme. The window is a 300dp sidebar beside the pane; below 760dp the
+  sidebar becomes a slide-over drawer behind a menu button and closes on a pick, so
+  the conversation gets the whole width.
+- **The conversation and the composer share one column.** `ComposerColumn` owns the
+  gutter, the 820dp max width and the centring; the message list, the suggestion menu
+  and the composer are all built inside it, so a bot card's left edge and a sent
+  bubble's right edge land exactly on the input box's edges. The scroll view itself
+  stays full width, which keeps its scrollbar on the pane's edge. The composer floats
+  over the list as the header does (glass, shadow), and the list measures its height
+  after each frame, so the newest message always rests above it however many lines the
+  field has grown to. Backdrop fades under the header and the composer keep a
+  scrolling message from running into them, and take no taps.
+- **A narrow window tightens instead of shrinking**: 12dp side gutters, a menu button
+  beside the header pill (which ends in an ellipsis rather than reaching the settings
+  button), and a 16dp field so a mobile web view does not zoom on focus. The body shrinks with
+  the keyboard, so the composer rides above it.
+- **Bot replies are cards**: surface plate, hairline border, icon chip.
 - **`/list` answers with card rows, never a column grid.** Each entry is one `ReplyCard`:
   the title (a task, a session label, a transaction label) with its figure — a duration
   or an amount — right-aligned on the same line, then a muted second line with the
@@ -87,9 +109,11 @@ Last updated: 2026-12-06
 ### Settings, themes and backup
 
 - **Five themes** — Paper, Slate, Sage, Ink and Midnight, the last two dark. A
-  `ThemePreset` names only its base hues; `Palette` (a `ThemeExtension`) derives every
-  other tone once, so widgets read `Palette.of(context)` and nothing mixes a colour by
-  hand. Choosing one repaints every window at the same moment.
+  `ThemePreset` names its tokens exactly as the design does — page, sidebar, surface,
+  hover, active, line, text, muted, faint, accent, accent-hover, accent-soft, on-accent
+  — and `Palette` (a `ThemeExtension`) exposes them plus the few derived tones the
+  message bubbles need. Widgets read `Palette.of(context)`, so nothing mixes a colour
+  by hand. Choosing one repaints every window at the same moment.
 - **The choice is remembered** in the `settings` table of the same SQLite file, under
   the key `theme`. An unknown or missing value falls back to Paper, so an old or
   hand-edited row cannot leave the app unthemed.
@@ -160,7 +184,7 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/life_threads.dart` | barrel — entry points and tests import only this |
 | `lib/config/app_config.dart` | every theme-independent literal: copy, bots (`BotKind`), spacing, shapes, icons, currency, settings copy |
 | `lib/theme/palette.dart` | the five `ThemePreset`s and the `Palette` extension every widget reads its colours from |
-| `lib/theme/app_theme.dart` | `ThemeData` from a preset: fonts, colour scheme, app bar, the palette extension |
+| `lib/theme/app_theme.dart` | `ThemeData` from a preset: fonts, colour scheme, scrollbars, the palette extension |
 | `lib/models/bot.dart` | bot identity + `kind`, no behaviour |
 | `lib/models/chat_message.dart` | one bubble: text, side (`fromMe`), optional `icon` |
 | `lib/models/chat_thread.dart` | one conversation: bot, optional engine, `say()` and the clear commands |
@@ -181,15 +205,18 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/data/todo_store.dart` | `todos` + `todo_tags` |
 | `lib/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
 | `lib/data/atomic.dart` | the one-transaction helper the three stores write entries through |
-| `lib/screens/chat_screen.dart` | sidebar/panel wiring, the `/` shortcut, picking a suggestion, sending, the settings button |
+| `lib/screens/chat_screen.dart` | sidebar or drawer / panel wiring, the `/` shortcut, picking a suggestion, sending, opening settings |
 | `lib/screens/settings_screen.dart` | the theme picker and the export/import buttons |
-| `lib/widgets/chat_panel.dart` | header, message list, suggestion list, composer |
+| `lib/widgets/chat_panel.dart` | floating header, menu and settings buttons, backdrop fades, message list, suggestion overlay, composer |
+| `lib/widgets/composer_column.dart` | the gutter, max width and centring the messages and the composer share |
 | `lib/widgets/command_palette.dart` | the suggestion rows |
 | `lib/widgets/message_bubble.dart` | mine is a tailed bubble; a bot's is a card with its icon in a chip, both vertically centred |
 | `lib/widgets/reply_list_view.dart` | draws a `ReplyList`: two-line cards on a tinted plate, total under a rule |
 | `lib/widgets/message_composer.dart` | the field and send button (owns the focus node), vertically centred |
-| `lib/widgets/thread_sidebar.dart` | the bot list, a drawer on narrow screens |
+| `lib/widgets/thread_sidebar.dart` | brand row, section label, bot rows; docked wide, in the drawer narrow |
+| `lib/widgets/glass_surface.dart` | the blurred, hairlined, shadowed plate the floating chrome sits on |
 | `lib/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
+| `mockups/` | the design the UI follows — static HTML + CSS, not shipped |
 | `test/*` | 82 tests across 9 files |
 
 Test files: `time_bot_test.dart` (commands, labels, filters, midnight split, icons),
@@ -274,8 +301,8 @@ flutter test                  # 82/82 pass
 flutter build linux --debug   # builds with file_selector; libsqlite3.so ships in the bundle
 ```
 
-The build was re-run after the settings/theme work and passes; the app window itself
-was still not launched.
+The build was re-run after the redesign and passes; the app window itself was still not
+launched.
 
 All of the above is **uncommitted**. The only commit in the repo is `bc980d7`
 ("Life Threads chat UI with bot sidebar"), the scaffold that predates every bot feature.
@@ -294,9 +321,11 @@ All of the above is **uncommitted**. The only commit in the repo is `bc980d7`
   created additively on every open, so they need no migration test.
 - The `/` shortcut and the suggestion list are verified with simulated key events and
   taps in widget tests, not on a physical desktop keyboard.
-- The settings screen was checked with throwaway golden renders (both a light and a dark
-  theme) that were then deleted; no golden test is committed, so nothing guards it
-  against a styling regression.
+- The redesigned screens were checked with throwaway golden renders (chat empty, the
+  command menu, a conversation, settings, and a 420dp window) that were then deleted. In
+  the test environment `google_fonts` cannot fetch JetBrains Mono and icons render as
+  boxes, so those renders prove layout and colour, not type. No golden test is
+  committed, so nothing guards the layout against a styling regression.
 - The card layout was checked with throwaway goldens (Paper and Midnight, 380dp and
   1000dp) that were then deleted; no golden test is committed. Widget tests cover the
   three bots' cards at 800dp, a phone at 360dp (fits, no `Table`, no scroll view, the

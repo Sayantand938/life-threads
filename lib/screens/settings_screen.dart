@@ -4,6 +4,7 @@ import '../config/app_config.dart';
 import '../data/backup_file.dart';
 import '../data/session_store.dart';
 import '../theme/palette.dart';
+import '../widgets/glass_surface.dart';
 
 /// Settings: the five themes, and a backup that is one JSON file.
 ///
@@ -112,90 +113,213 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final narrow =
+        MediaQuery.sizeOf(context).width < AppConfig.sidebarBreakpoint;
     return Scaffold(
-      appBar: AppBar(title: const Text(AppConfig.settingsTitle)),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppConfig.gutter,
-          AppConfig.bubbleGap * 2,
-          AppConfig.gutter,
-          AppConfig.gutter,
-        ),
-        children: [
-          const _Section(
-            title: AppConfig.themeSectionTitle,
-            hint: AppConfig.themeSectionHint,
-          ),
-          for (final preset in ThemePreset.values)
-            _ThemeTile(
-              preset: preset,
-              selected: widget.theme.value == preset,
-              onTap: _busy ? null : () => _choose(preset),
-            ),
-          const SizedBox(height: AppConfig.gutter),
-          const _Section(
-            title: AppConfig.backupSectionTitle,
-            hint: AppConfig.backupSectionHint,
-          ),
-          Row(
+      body: ScrollConfiguration(
+        // Material hangs a scrollbar on every desktop scroll view; the design
+        // draws none, so the page stays bare.
+        behavior: const _NoScrollbar(),
+        child: SafeArea(
+          // No app bar: the design floats a back button over the page and lets
+          // the content sit in a centred column.
+          child: Stack(
             children: [
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: _busy ? null : _export,
-                  icon: const Icon(AppConfig.exportIcon),
-                  label: const Text(AppConfig.exportLabel),
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: AppConfig.settingsMaxWidth,
+                  ),
+                  child: ListView(
+                    padding: EdgeInsets.fromLTRB(
+                      AppConfig.gutter + 8,
+                      narrow ? 84 : AppConfig.settingsTopPadding,
+                      AppConfig.gutter + 8,
+                      AppConfig.settingsBottomPadding,
+                    ),
+                    children: [
+                      _Block(
+                        title: AppConfig.themeSectionTitle,
+                        hint: AppConfig.themeSectionHint,
+                        child: Column(
+                          children: [
+                            for (final preset in ThemePreset.values)
+                              Padding(
+                                padding: const EdgeInsets.only(
+                                  bottom: AppConfig.themeRowGap,
+                                ),
+                                child: _ThemeRow(
+                                  preset: preset,
+                                  selected: widget.theme.value == preset,
+                                  onTap: _busy ? null : () => _choose(preset),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: AppConfig.settingsBlockGap),
+                      _Block(
+                        title: AppConfig.backupSectionTitle,
+                        hint: AppConfig.backupSectionHint,
+                        child: narrow
+                            ? Column(
+                                children: [
+                                  _Action(
+                                    label: AppConfig.exportLabel,
+                                    icon: AppConfig.exportIcon,
+                                    primary: true,
+                                    onPressed: _busy ? null : _export,
+                                  ),
+                                  const SizedBox(height: AppConfig.actionGap),
+                                  _Action(
+                                    label: AppConfig.importLabel,
+                                    icon: AppConfig.importIcon,
+                                    onPressed: _busy ? null : _import,
+                                  ),
+                                ],
+                              )
+                            : Row(
+                                children: [
+                                  Expanded(
+                                    child: _Action(
+                                      label: AppConfig.exportLabel,
+                                      icon: AppConfig.exportIcon,
+                                      primary: true,
+                                      onPressed: _busy ? null : _export,
+                                    ),
+                                  ),
+                                  const SizedBox(width: AppConfig.actionGap),
+                                  Expanded(
+                                    child: _Action(
+                                      label: AppConfig.importLabel,
+                                      icon: AppConfig.importIcon,
+                                      onPressed: _busy ? null : _import,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: AppConfig.inlineGap),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _import,
-                  icon: const Icon(AppConfig.importIcon),
-                  label: const Text(AppConfig.importLabel),
+              Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    top: narrow
+                        ? AppConfig.narrowInset
+                        : AppConfig.floatingInset,
+                    left: narrow
+                        ? AppConfig.narrowInset
+                        : AppConfig.floatingInset + 8,
+                  ),
+                  child: const _BackButton(),
                 ),
               ),
             ],
           ),
-        ],
+        ),
       ),
     );
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.hint});
+/// A [ScrollBehavior] that adds nothing: no scrollbar over the page.
+class _NoScrollbar extends ScrollBehavior {
+  const _NoScrollbar();
+
+  @override
+  Widget buildScrollbar(
+    BuildContext context,
+    Widget child,
+    ScrollableDetails details,
+  ) => child;
+}
+
+/// The floating "← Settings" pill: the page's title and its way out in one.
+///
+/// One pill, one highlight: the hover fill belongs to the glass surface rather
+/// than to a plate inside it, so hovering lights the whole button instead of
+/// drawing a second pill within the first.
+class _BackButton extends StatelessWidget {
+  const _BackButton();
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = Palette.of(context);
+    return GlassSurface(
+      radius: AppConfig.fabSize / 2,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => Navigator.of(context).maybePop(),
+          customBorder: const StadiumBorder(),
+          hoverColor: palette.hover,
+          // Hover only: the press ripple is a flash the design does not draw.
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          child: SizedBox(
+            height: AppConfig.fabSize,
+            child: Padding(
+              // The arrow sits a shade closer to the edge than the label does.
+              padding: const EdgeInsets.only(left: 16, right: 20),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    AppConfig.backIcon,
+                    size: AppConfig.fabIconSize,
+                    color: palette.ink,
+                  ),
+                  const SizedBox(width: AppConfig.headGap),
+                  Text(
+                    AppConfig.settingsTitle,
+                    style: Theme.of(context).textTheme.bodyLarge
+                        ?.copyWith(fontWeight: FontWeight.w600),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A titled group: heading, hint, then its content.
+class _Block extends StatelessWidget {
+  const _Block({required this.title, required this.hint, required this.child});
 
   final String title;
   final String hint;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppConfig.cardGap),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title.toUpperCase(),
-            style: theme.textTheme.labelLarge?.copyWith(
-              fontSize: AppConfig.sectionLabelSize,
-              fontWeight: FontWeight.w600,
-              letterSpacing: AppConfig.sectionLabelSpacing,
-              color: palette.muted,
-            ),
-          ),
-          const SizedBox(height: AppConfig.tightGap),
-          Text(hint, style: theme.textTheme.labelLarge),
-        ],
-      ),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(title, style: theme.textTheme.titleMedium),
+        const SizedBox(height: AppConfig.bubbleGap),
+        Text(
+          hint,
+          style: theme.textTheme.bodyMedium?.copyWith(color: palette.muted),
+        ),
+        const SizedBox(height: AppConfig.emptyArtGap),
+        child,
+      ],
     );
   }
 }
 
-class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({
+/// One theme: a miniature of its page and dots, its name, and a tick when it is
+/// the one in force.
+class _ThemeRow extends StatelessWidget {
+  const _ThemeRow({
     required this.preset,
     required this.selected,
     required this.onTap,
@@ -208,38 +332,45 @@ class _ThemeTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette.of(context);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppConfig.tightGap),
+    final corners = BorderRadius.circular(AppConfig.settingsRowRadius);
+    return Material(
+      color: selected ? palette.accentSoft : palette.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: corners,
+        side: BorderSide(
+          color: selected ? palette.accent : palette.line,
+          width: AppConfig.settingsRowBorderWidth,
+        ),
+      ),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(AppConfig.tileRadius),
+        borderRadius: corners,
+        hoverColor: palette.hover,
         child: Container(
-          padding: const EdgeInsets.symmetric(
-            horizontal: AppConfig.cardPadding,
-            vertical: AppConfig.bubblePadding,
+          height: AppConfig.settingsRowHeight,
+          padding: const EdgeInsets.only(
+            left: AppConfig.settingsRowPadLeft,
+            right: AppConfig.settingsRowPadRight,
           ),
-          decoration: BoxDecoration(
-            color: selected ? palette.accentWash : null,
-            borderRadius: BorderRadius.circular(AppConfig.tileRadius),
-            border: Border.all(
-              color: selected ? palette.accent : palette.border,
-              width: AppConfig.hairline,
-            ),
-          ),
+          alignment: Alignment.centerLeft,
           child: Row(
             children: [
               _Swatch(preset: preset),
-              const SizedBox(width: AppConfig.inlineGap),
+              const SizedBox(width: AppConfig.gutter),
               Expanded(
                 child: Text(
                   preset.label,
-                  style: Theme.of(context).textTheme.bodyLarge,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  ),
                 ),
               ),
               if (selected)
                 Icon(
                   AppConfig.selectedIcon,
-                  size: AppConfig.replyIconSize,
+                  size: AppConfig.selectedIconSize,
                   color: palette.accent,
                 ),
             ],
@@ -250,7 +381,7 @@ class _ThemeTile extends StatelessWidget {
   }
 }
 
-/// A miniature of the preset: its page, its text tone as a bar, its accent.
+/// A miniature of the preset: its page, its text tone and its accent.
 class _Swatch extends StatelessWidget {
   const _Swatch({required this.preset});
 
@@ -259,19 +390,22 @@ class _Swatch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: AppConfig.themeSwatchWidth,
-      height: AppConfig.themeSwatchHeight,
-      padding: const EdgeInsets.symmetric(horizontal: 5),
-      alignment: Alignment.centerLeft,
+      width: AppConfig.swatchWidth,
+      height: AppConfig.swatchHeight,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         color: preset.page,
         borderRadius: BorderRadius.circular(AppConfig.swatchRadius),
-        border: Border.all(color: preset.text.withValues(alpha: 0.18)),
+        border: Border.all(
+          color: const Color(0xFF808080).withValues(alpha: 0.35),
+          width: AppConfig.hairline,
+        ),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
           _dot(preset.text),
-          const SizedBox(width: 3),
+          const SizedBox(width: AppConfig.swatchDotGap),
           _dot(preset.accent),
         ],
       ),
@@ -279,8 +413,81 @@ class _Swatch extends StatelessWidget {
   }
 
   static Widget _dot(Color color) => Container(
-    width: AppConfig.themeSwatchDot,
-    height: AppConfig.themeSwatchDot,
+    width: AppConfig.swatchDot,
+    height: AppConfig.swatchDot,
     decoration: BoxDecoration(color: color, shape: BoxShape.circle),
   );
+}
+
+/// A backup action: filled for the primary one, a hairline outline for the
+/// other.
+class _Action extends StatelessWidget {
+  const _Action({
+    required this.label,
+    required this.icon,
+    required this.onPressed,
+    this.primary = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool primary;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final palette = Palette.of(context);
+
+    final fill = primary ? palette.accent : palette.surface;
+    final fillHover = primary ? palette.accentHover : palette.hover;
+    final labelColor = primary ? palette.onAccent : palette.ink;
+    final edge = primary ? palette.accent : palette.line;
+
+    final style = ButtonStyle(
+      minimumSize: const WidgetStatePropertyAll(
+        Size.fromHeight(AppConfig.buttonHeight),
+      ),
+      padding: const WidgetStatePropertyAll(
+        EdgeInsets.symmetric(horizontal: AppConfig.gutter),
+      ),
+      textStyle: WidgetStatePropertyAll(
+        theme.textTheme.bodyLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      iconSize: const WidgetStatePropertyAll(AppConfig.fabIconSize),
+      shape: WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppConfig.buttonRadius),
+          side: BorderSide(
+            color: edge,
+            width: AppConfig.settingsRowBorderWidth,
+          ),
+        ),
+      ),
+      backgroundColor: WidgetStateProperty.resolveWith((states) {
+        if (states.contains(WidgetState.disabled)) {
+          return fill.withValues(alpha: primary ? 0.5 : 1);
+        }
+        return states.contains(WidgetState.hovered) ? fillHover : fill;
+      }),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.disabled) ? palette.faint : labelColor,
+      ),
+    );
+
+    return primary
+        ? FilledButton.icon(
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon),
+            label: Text(label),
+          )
+        : OutlinedButton.icon(
+            onPressed: onPressed,
+            style: style,
+            icon: Icon(icon),
+            label: Text(label),
+          );
+  }
 }

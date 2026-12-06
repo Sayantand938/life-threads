@@ -12,20 +12,42 @@ class EmptyThreadState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final palette = Palette.of(context);
     return Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            AppConfig.emptyIcon,
-            size: AppConfig.emptyIconSize,
-            color: Palette.of(context).accentMuted,
-          ),
-          const SizedBox(height: 14),
-          Text(AppConfig.emptyTitle, style: theme.textTheme.bodyLarge),
-          const SizedBox(height: 4),
-          Text(AppConfig.emptyHint(bot), style: theme.textTheme.labelLarge),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(AppConfig.composerGutter),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: AppConfig.emptyArtSize,
+              height: AppConfig.emptyArtSize,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: palette.sidebarSurface,
+                borderRadius: BorderRadius.circular(AppConfig.emptyArtRadius),
+                border: Border.all(
+                  color: palette.line,
+                  width: AppConfig.hairline,
+                ),
+                boxShadow: palette.shadow,
+              ),
+              child: Icon(
+                AppConfig.emptyIcon(bot.kind),
+                size: AppConfig.emptyIconSize,
+                color: palette.muted,
+              ),
+            ),
+            const SizedBox(height: AppConfig.emptyArtGap),
+            Text(AppConfig.emptyTitle, style: theme.textTheme.titleMedium),
+            const SizedBox(height: AppConfig.tightGap),
+            Text(
+              AppConfig.emptyHint(bot),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyLarge?.copyWith(color: palette.muted),
+            ),
+          ],
+        ),
       ),
     );
   }

@@ -105,7 +105,10 @@ class _ChatScreenState extends State<ChatScreen> {
 
   void _select(ChatThread thread) {
     setState(() => _active = thread);
-    _scaffoldKey.currentState?.closeDrawer();
+    // A narrow window keeps the list in a drawer: picking a bot puts it away.
+    if (MediaQuery.sizeOf(context).width < AppConfig.sidebarBreakpoint) {
+      _scaffoldKey.currentState?.closeDrawer();
+    }
   }
 
   void _openSettings() {
@@ -119,8 +122,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final wide =
-        MediaQuery.sizeOf(context).width >= AppConfig.sidebarBreakpoint;
+    final narrow =
+        MediaQuery.sizeOf(context).width < AppConfig.sidebarBreakpoint;
     final sidebar = ThreadSidebar(
       threads: _threads,
       activeThread: _active,
@@ -132,58 +135,35 @@ class _ChatScreenState extends State<ChatScreen> {
       composerFocus: _composerFocus,
       onSend: _send,
       onPickCommand: _pickCommand,
+      onOpenSettings: _openSettings,
+      onOpenMenu: narrow ? () => _scaffoldKey.currentState?.openDrawer() : null,
     );
 
+    // No app bar: the design floats the thread's own header and the settings
+    // button over the conversation, so both belong to the panel. A narrow window
+    // keeps the bot list off-screen and slides it over the top instead of
+    // docking it, so the conversation gets the whole width.
+    //
+    // The body shrinks when the keyboard opens, so the composer rides above it.
     return Scaffold(
       key: _scaffoldKey,
-      appBar: AppBar(
-        title: const _AppTitle(),
-        actions: [
-          IconButton(
-            tooltip: AppConfig.settingsTooltip,
-            icon: const Icon(AppConfig.settingsIcon),
-            onPressed: _openSettings,
-          ),
-        ],
-      ),
-      // Narrow screens keep the same sidebar behind a drawer button.
-      drawer: wide ? null : Drawer(child: SafeArea(child: sidebar)),
+      drawer: narrow
+          ? Drawer(
+              width: AppConfig.sidebarWidth,
+              backgroundColor: Palette.of(context).sidebarSurface,
+              child: SafeArea(child: sidebar),
+            )
+          : null,
       body: SafeArea(
-        top: false,
-        child: wide
-            ? Row(
+        child: narrow
+            ? panel
+            : Row(
                 children: [
                   SizedBox(width: AppConfig.sidebarWidth, child: sidebar),
-                  VerticalDivider(
-                    width: AppConfig.hairline,
-                    color: Palette.of(context).divider,
-                  ),
                   Expanded(child: panel),
                 ],
-              )
-            : panel,
+              ),
       ),
-    );
-  }
-}
-
-class _AppTitle extends StatelessWidget {
-  const _AppTitle();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: Palette.of(context).accent,
-            shape: BoxShape.circle,
-          ),
-          child: const SizedBox.square(dimension: 9),
-        ),
-        const SizedBox(width: 10),
-        Text(AppConfig.appName),
-      ],
     );
   }
 }

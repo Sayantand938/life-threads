@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Life Threads — mockup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <!-- Pure-CSS bot switching: the checked radio drives the active thread. -->
+  <input type="radio" name="bot" id="bot-time" class="bot-radio" checked>
+  <input type="radio" name="bot" id="bot-finance" class="bot-radio">
+  <input type="radio" name="bot" id="bot-todo" class="bot-radio">
+
+  <div class="app">
+    <!-- ───────── Sidebar ───────── -->
+    <aside class="sidebar">
+      <header class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 6h16M4 12h10M4 18h14"/>
+          </svg>
+        </span>
+        <span class="brand-name">Life Threads</span>
+      </header>
+
+      <p class="section-label">Bots</p>
+
+      <nav class="bot-list" aria-label="Bots">
+        <label class="bot bot--time" for="bot-time">
+          <span class="avatar">T</span>
+          <span class="bot-text">
+            <span class="bot-name">Time Tracker</span>
+            <span class="bot-desc">Where your hours go</span>
+          </span>
+        </label>
+
+        <label class="bot bot--finance" for="bot-finance">
+          <span class="avatar">F</span>
+          <span class="bot-text">
+            <span class="bot-name">Finance Tracker</span>
+            <span class="bot-desc">Where your money goes</span>
+          </span>
+        </label>
+
+        <label class="bot bot--todo" for="bot-todo">
+          <span class="avatar">T</span>
+          <span class="bot-text">
+            <span class="bot-name">Todo List</span>
+            <span class="bot-desc">What is left to do</span>
+          </span>
+        </label>
+      </nav>
+    </aside>
+
+    <!-- ───────── Thread ───────── -->
+    <main class="thread-pane">
+      <a class="settings-fab" href="settings.html" aria-label="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4v6M9 14v6"/>
+        </svg>
+      </a>
+      <!-- Time Tracker -->
+      <section class="thread thread--time">
+        <header class="thread-head">
+          <span class="avatar avatar--lg">T</span>
+          <div class="head-text">
+            <h1>Time Tracker Bot</h1>
+            <p>Where your hours go</p>
+          </div>
+        </header>
+
+        <div class="empty">
+          <div class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 3h6"/>
+            </svg>
+          </div>
+          <h2>No messages yet</h2>
+          <p>Send Time Tracker Bot a message to get started.</p>
+        </div>
+      </section>
+
+      <!-- Finance Tracker -->
+      <section class="thread thread--finance">
+        <header class="thread-head">
+          <span class="avatar avatar--lg">F</span>
+          <div class="head-text">
+            <h1>Finance Tracker Bot</h1>
+            <p>Where your money goes</p>
+          </div>
+        </header>
+
+        <div class="empty">
+          <div class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h3"/>
+            </svg>
+          </div>
+          <h2>No messages yet</h2>
+          <p>Send Finance Tracker Bot a message to get started.</p>
+        </div>
+      </section>
+
+      <!-- Todo List -->
+      <section class="thread thread--todo">
+        <header class="thread-head">
+          <span class="avatar avatar--lg">T</span>
+          <div class="head-text">
+            <h1>Todo List Bot</h1>
+            <p>What is left to do</p>
+          </div>
+        </header>
+
+        <div class="empty">
+          <div class="empty-art" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="4" y="4" width="16" height="16" rx="3.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/>
+            </svg>
+          </div>
+          <h2>No messages yet</h2>
+          <p>Send Todo List Bot a message to get started.</p>
+        </div>
+      </section>
+
+      <!-- Composer (shared) -->
+      <form class="composer" onsubmit="return false">
+      <div class="composer-inner">
+        <div class="composer-box">
+          <input type="text" placeholder="Write a message…" aria-label="Message">
+          <button class="send" type="submit" tabindex="-1" aria-label="Send">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19V5M5 12l7-7 7 7"/>
+            </svg>
+          </button>
+        </div>
+        <ul class="cmd-menu cmd-menu--time" aria-label="Commands">
+            <li tabindex="0"><span class="cmd">/start &lt;label&gt; [#tag] [@category]</span><span class="desc">start a timer</span></li>
+            <li tabindex="0"><span class="cmd">/stop</span><span class="desc">stop it and keep it</span></li>
+            <li tabindex="0"><span class="cmd">/status</span><span class="desc">what is running now</span></li>
+            <li tabindex="0"><span class="cmd">/cancel</span><span class="desc">drop the running timer</span></li>
+            <li tabindex="0"><span class="cmd">/list [day] [#tag|@category…] [and|or]</span><span class="desc">a day's sessions</span></li>
+            <li tabindex="0"><span class="cmd">/tag &lt;list|add|rename|delete&gt; [name]</span><span class="desc">manage #tags</span></li>
+            <li tabindex="0"><span class="cmd">/category &lt;list|add|rename|delete&gt; [name]</span><span class="desc">manage @categories</span></li>
+            <li tabindex="0"><span class="cmd">/help</span><span class="desc">this message</span></li>
+            <li tabindex="0"><span class="cmd">/clear</span><span class="desc">clear this screen</span></li>
+            <li tabindex="0"><span class="cmd">/cls</span><span class="desc">same as /clear</span></li>
+        </ul>
+        <ul class="cmd-menu cmd-menu--finance" aria-label="Commands">
+            <li tabindex="0"><span class="cmd">/income &lt;amount&gt; &lt;label&gt; [@category] [#tag…]</span><span class="desc">record money in</span></li>
+            <li tabindex="0"><span class="cmd">/expense &lt;amount&gt; &lt;label&gt; [@category] [#tag…]</span><span class="desc">record money out</span></li>
+            <li tabindex="0"><span class="cmd">/list [day] [#tag|@category…] [and|or]</span><span class="desc">a day's entries</span></li>
+            <li tabindex="0"><span class="cmd">/help</span><span class="desc">this message</span></li>
+            <li tabindex="0"><span class="cmd">/clear</span><span class="desc">clear this screen</span></li>
+            <li tabindex="0"><span class="cmd">/cls</span><span class="desc">same as /clear</span></li>
+        </ul>
+        <ul class="cmd-menu cmd-menu--todo" aria-label="Commands">
+            <li tabindex="0"><span class="cmd">/add &lt;task&gt; [@category] [#tag…]</span><span class="desc">put a task on the list</span></li>
+            <li tabindex="0"><span class="cmd">/list [open|done|all] [#tag|@category…] [and|or]</span><span class="desc">the list</span></li>
+            <li tabindex="0"><span class="cmd">/done &lt;id&gt;</span><span class="desc">tick one off</span></li>
+            <li tabindex="0"><span class="cmd">/rm &lt;id&gt;</span><span class="desc">delete one</span></li>
+            <li tabindex="0"><span class="cmd">/help</span><span class="desc">this message</span></li>
+            <li tabindex="0"><span class="cmd">/clear</span><span class="desc">clear this screen</span></li>
+            <li tabindex="0"><span class="cmd">/cls</span><span class="desc">same as /clear</span></li>
+        </ul>
+      </div>
+      </form>
+    </main>
+  </div>
+</body>
+</html>

@@ -56,7 +56,7 @@ void main() {
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(LifeThreadsApp(sessions: SessionStore.memory()));
-    await tester.tap(find.widgetWithText(ListTile, 'Finance Tracker Bot'));
+    await tester.tap(find.text('Finance Tracker Bot'));
     await tester.pump();
 
     await _say(tester, '/start anything');

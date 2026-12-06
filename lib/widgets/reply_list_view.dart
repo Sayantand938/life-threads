@@ -79,7 +79,7 @@ class ReplyListView extends StatelessWidget {
               decoration: BoxDecoration(
                 border: Border(
                   top: BorderSide(
-                    color: palette.border,
+                    color: palette.line,
                     width: AppConfig.hairline,
                   ),
                 ),
