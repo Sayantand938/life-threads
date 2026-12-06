@@ -52,6 +52,102 @@ void main() {
     expect(store.lastFinished(), isNull);
   });
 
+  test('find reads one entry back by id, tags included', () {
+    final store = SessionStore.memory();
+    addTearDown(store.close);
+    final tag = store.addLabel(Taxonomy.tag, 'focus');
+    final category = store.addLabel(Taxonomy.category, 'work');
+
+    final session = store.start(
+      'deep work',
+      DateTime(2026, 12, 6, 9, 30),
+      categoryId: category.id,
+      tagIds: [tag.id],
+    );
+    store.stop(session.id!, DateTime(2026, 12, 6, 10, 45));
+
+    final found = store.find(session.id!)!;
+    expect(found.label, 'deep work');
+    expect(found.start, DateTime(2026, 12, 6, 9, 30));
+    expect(found.end, DateTime(2026, 12, 6, 10, 45));
+    expect(found.category, 'work');
+    expect(found.tags, ['focus']);
+    expect(store.find(999), isNull);
+  });
+
+  test('relabel replaces the label and the marks, keeping the times', () {
+    final store = SessionStore.memory();
+    addTearDown(store.close);
+    final old = store.addLabel(Taxonomy.tag, 'old');
+    final focus = store.addLabel(Taxonomy.tag, 'focus');
+    final work = store.addLabel(Taxonomy.category, 'work');
+    final home = store.addLabel(Taxonomy.category, 'home');
+
+    final session = store.start(
+      'deep work',
+      DateTime(2026, 12, 6, 9, 0),
+      categoryId: work.id,
+      tagIds: [old.id],
+    );
+    store.relabel(
+      session.id!,
+      'deep focus',
+      categoryId: home.id,
+      tagIds: [focus.id],
+    );
+
+    final updated = store.find(session.id!)!;
+    expect(updated.label, 'deep focus');
+    expect(updated.start, DateTime(2026, 12, 6, 9, 0));
+    expect(updated.end, isNull);
+    expect(updated.category, 'home');
+    expect(updated.tags, ['focus']);
+
+    // the links are replaced, not added to
+    expect(
+      store.labelUse(Taxonomy.tag, old.id),
+      0,
+      reason: 'the old tag stays in the registry, off the entry',
+    );
+  });
+
+  test('relabel is all or nothing', () {
+    final store = SessionStore.memory();
+    addTearDown(store.close);
+    final focus = store.addLabel(Taxonomy.tag, 'focus');
+    final session = store.start(
+      'deep work',
+      DateTime(2026, 12, 6, 9, 0),
+      tagIds: [focus.id],
+    );
+
+    // 999 is not a tag, so the link is refused and the old label stays
+    expect(
+      () => store.relabel(session.id!, 'renamed', tagIds: [999]),
+      throwsA(isA<SqliteException>()),
+    );
+    expect(store.find(session.id!)!.label, 'deep work');
+    expect(store.find(session.id!)!.tags, ['focus']);
+  });
+
+  test('retime moves a time and never clears an end', () {
+    final store = SessionStore.memory();
+    addTearDown(store.close);
+    final session = store.start('deep work', DateTime(2026, 12, 6, 9, 0));
+    store.stop(session.id!, DateTime(2026, 12, 6, 10, 0));
+
+    store.retime(session.id!, end: DateTime(2026, 12, 6, 10, 30));
+    expect(store.find(session.id!)!.end, DateTime(2026, 12, 6, 10, 30));
+
+    store.retime(session.id!, start: DateTime(2026, 12, 6, 9, 15));
+    expect(store.find(session.id!)!.start, DateTime(2026, 12, 6, 9, 15));
+
+    // no argument leaves the column alone; there is no way to null it and so
+    // no way to end up with a second running session
+    store.retime(session.id!);
+    expect(store.find(session.id!)!.isRunning, isFalse);
+  });
+
   test('an entry whose labels fail to save leaves nothing behind', () {
     final store = SessionStore.memory();
     addTearDown(store.close);

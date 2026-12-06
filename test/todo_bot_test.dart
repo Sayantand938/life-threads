@@ -83,6 +83,95 @@ void main() {
     expect(say('/add x @a @b', at(6, 9, 0)), contains('One category per todo'));
   });
 
+  test('/edit rewrites a task and replaces its marks', () {
+    labels.handle('/category add home', now: at(6, 8, 0));
+    labels.handle('/tag add old', now: at(6, 8, 0));
+    say('/add water the plants @home #old', at(6, 9, 0));
+
+    final edited = say('/edit 1 water the garden #yard', at(6, 9, 1));
+    expect(edited, contains('Updated #1 — "water the garden" #yard'));
+
+    final listing = say('/list', at(6, 9, 2));
+    expect(listing, contains('water the garden'));
+    expect(listing, isNot(contains('#old')));
+    expect(listing, isNot(contains('@home')));
+    // editing does not change the state: the task is still open
+    expect(listing, contains('open'));
+  });
+
+  test('/undone puts a finished task back on the list', () {
+    say('/add water the plants', at(6, 9, 0));
+    say('/done 1', at(6, 9, 1));
+    expect(say('/list', at(6, 9, 2)), contains('Nothing on the list'));
+
+    expect(
+      say('/undone 1', at(6, 9, 3)),
+      contains('#1 "water the plants" is open again'),
+    );
+    expect(say('/list', at(6, 9, 4)), contains('water the plants'));
+
+    // already open, or an id that never existed
+    expect(say('/undone 1', at(6, 9, 5)), contains('already open'));
+    expect(say('/undone 9', at(6, 9, 6)), contains('No todo 9'));
+  });
+
+  test('/undo brings a deleted task back with its marks', () {
+    labels.handle('/category add home', now: at(6, 8, 0));
+    labels.handle('/tag add errand', now: at(6, 8, 0));
+    say('/add buy stamps @home #errand', at(6, 9, 0));
+    say('/rm 1', at(6, 9, 1));
+
+    // the row is gone, so the id changes and the reply names the new one
+    expect(
+      say('/undo', at(6, 9, 2)),
+      contains('Undid /rm "buy stamps" — back as #2.'),
+    );
+    final listing = say('/list', at(6, 9, 3));
+    expect(listing, contains('#2'));
+    expect(listing, contains('buy stamps'));
+    expect(listing, contains('@home'));
+    expect(listing, contains('#errand'));
+
+    // one level only
+    expect(say('/undo', at(6, 9, 4)), contains('Nothing to undo'));
+  });
+
+  test('/undo puts an edited task back', () {
+    say('/add water the plants', at(6, 9, 0));
+    say('/edit 1 water the garden #yard', at(6, 9, 1));
+
+    expect(
+      say('/undo', at(6, 9, 2)),
+      contains('#1 is back to "water the plants"'),
+    );
+    final listing = say('/list', at(6, 9, 3));
+    expect(listing, contains('water the plants'));
+    expect(listing, isNot(contains('#yard')));
+  });
+
+  test('a refused command leaves the last undo alone', () {
+    say('/add water the plants', at(6, 9, 0));
+    say('/rm 1', at(6, 9, 1));
+
+    expect(say('/edit 9 nope', at(6, 9, 2)), contains('No todo "9"'));
+    expect(say('/undo', at(6, 9, 3)), contains('back as #2'));
+  });
+
+  test('/edit needs an id, a task and at most one category', () {
+    say('/add water the plants', at(6, 9, 0));
+
+    expect(say('/edit', at(6, 9, 1)), contains('Usage: /edit <id>'));
+    expect(say('/edit 9 water', at(6, 9, 2)), contains('No todo "9"'));
+    expect(
+      say('/edit 1 @home', at(6, 9, 3)),
+      contains('Usage: /edit <id> <task>'),
+    );
+    expect(
+      say('/edit 1 water @home @work', at(6, 9, 4)),
+      contains('One category per todo'),
+    );
+  });
+
   test('done and rm need an id that exists', () {
     expect(say('/done 99', at(6, 9, 0)), contains('No todo 99'));
     expect(say('/rm x', at(6, 9, 0)), contains('No todo x'));

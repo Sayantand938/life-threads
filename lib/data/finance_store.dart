@@ -65,6 +65,38 @@ class FinanceStore {
         .single;
   }
 
+  Transaction? find(int id) =>
+      _hydrate(_db.select('select * from transactions where id = ?', [id]))
+          .firstOrNull;
+
+  /// Replaces an entry's kind, amount, label and marks in one transaction. The
+  /// date stays, so a correction never moves money to another day's total.
+  void update(
+    int id,
+    TransactionKind kind,
+    int amount,
+    String label, {
+    int? categoryId,
+    List<int> tagIds = const [],
+  }) => atomically(_db, () {
+    _db.execute(
+      'update transactions set kind = ?, amount = ?, label = ?, '
+      'category_id = ? where id = ?',
+      [kind.name, amount, label, categoryId, id],
+    );
+    _db.execute('delete from transaction_tags where transaction_id = ?', [id]);
+    for (final tagId in tagIds) {
+      _db.execute(
+        'insert or ignore into transaction_tags (transaction_id, tag_id) '
+        'values (?, ?)',
+        [id, tagId],
+      );
+    }
+  });
+
+  void remove(int id) =>
+      _db.execute('delete from transactions where id = ?', [id]);
+
   /// Everything dated inside [from, to), oldest first.
   List<Transaction> between(DateTime from, DateTime to) => _hydrate(
     _db.select(
@@ -72,6 +104,30 @@ class FinanceStore {
       [from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
     ),
   );
+
+  /// The row an entry lands in when it carries no category. Money that belongs
+  /// nowhere is worth seeing in a summary, so it is a row and not a gap.
+  static const uncategorised = '—';
+
+  /// Money per category and kind inside [from, to), for `/summary`.
+  List<({String category, TransactionKind kind, int minor})> totals(
+    DateTime from,
+    DateTime to,
+  ) => [
+    for (final row in _db.select(
+      'select coalesce(c.name, ?) as category, t.kind as kind, '
+      'sum(t.amount) as minor '
+      'from transactions t left join categories c on c.id = t.category_id '
+      'where t.at >= ? and t.at < ? '
+      'group by c.name, t.kind order by c.name is null, c.name, t.kind',
+      [uncategorised, from.millisecondsSinceEpoch, to.millisecondsSinceEpoch],
+    ))
+      (
+        category: row['category'] as String,
+        kind: TransactionKind.values.byName(row['kind'] as String),
+        minor: row['minor'] as int,
+      ),
+  ];
 
   /// Attaches the category name and tags to raw rows.
   List<Transaction> _hydrate(List<Row> rows) {

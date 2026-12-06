@@ -9,9 +9,9 @@ Last updated: 2026-12-06
 
 | Bot | Commands |
 |---|---|
-| Time Tracker Bot | `/start <label> [#tag] [@category]`, `/stop`, `/status`, `/cancel`, `/list [day] [filters]`, `/tag <list\|add\|rename\|delete>`, `/category <…>`, `/help` |
-| Finance Tracker Bot | `/income <amount> <label> [@category] [#tag…]`, `/expense <amount> <label> [@category] [#tag…]`, `/list [day] [filters]`, `/help` |
-| Todo List Bot | `/add <task> [@category] [#tag…]`, `/list [open\|done\|all] [filters]`, `/done <id>`, `/rm <id>`, `/help` |
+| Time Tracker Bot | `/start <label> [#tag] [@category]`, `/stop`, `/status`, `/cancel`, `/again <id>`, `/list [day\|from..to] [filters]`, `/edit <id> <label>` / `/edit <id> start\|end HH:MM [+1]`, `/rm <id>`, `/undo`, `/tag <list\|add\|rename\|delete>`, `/category <…>`, `/help` |
+| Finance Tracker Bot | `/income <amount> <label> [@category] [#tag…]`, `/expense <amount> <label> [@category] [#tag…]`, `/list [day\|from..to] [filters]`, `/summary [week\|month]`, `/edit <id> [income\|expense] <amount> <label> […]`, `/rm <id>`, `/undo`, `/help` |
+| Todo List Bot | `/add <task> [@category] [#tag…]`, `/list [open\|done\|all] [filters]`, `/edit <id> <task> […]`, `/done <id>`, `/undone <id>`, `/rm <id>`, `/undo`, `/help` |
 | Any thread | `/clear`, `/cls` — empties the conversation |
 
 - **One session at a time.** `/start` while a session runs is refused and points at
@@ -34,6 +34,40 @@ Last updated: 2026-12-06
   `and` (default, all must match) or `or` (any). The line above the cards echoes the
   filter that produced it. A lone `#` or `@` names nothing, so it is dropped rather
   than read as a filter that matches no entry.
+- **`/list` also takes a range.** `2026-12-01..07` and `2026-12-01..2026-12-07` both
+  work (a bare day number is in the month the range starts in), each end validated like
+  a single date. A list is one plate per day by design, so a range is **one reply per
+  day**, each with its own total; a day with nothing to show is left out, and a range
+  with nothing at all is one line. Half a range (`..2026-12-07`) is a parse error, and
+  a range longer than 31 days is refused so a typo cannot fill the chat.
+- **`/undo` puts back the last destructive action**, one level, in memory only: `/rm`
+  (re-inserted, with a new id because the row is gone), `/edit` (the old label, marks or
+  time) and `/stop` (the entry runs again). Nothing is recorded by a refused command, so
+  `/undo` always refers to something that really happened. Undoing a `/stop` while a
+  timer runs is refused — `one_running` guards inserts only, so `SessionStore.reopen`
+  checks before clearing `end_at`. The undo lives on `SessionStore` (one per app) and
+  dies with the process, because chat is not persisted.
+- **`/again <id>` repeats a finished entry** with the same label and marks, starting
+  now — it never backdates, and is refused under a running timer like `/start`.
+  `/undone <id>` is `/done`'s mirror: `done_at` goes back to null and the task is open
+  again.
+- **A finished entry can be fixed or deleted, by the id `/list` prints on its card.**
+  `/edit <id> deep focus #focus @work` replaces the label and its marks (a new name is
+  created, as `/start` does; the times are untouched, so it works on the running entry
+  too). `/edit <id> start 09:15` and `/edit <id> end 10:45` move a time — the date comes
+  from the entry, so only the wall clock is typed, and `+1` puts it on the next day for
+  an overnight span. An end at or before the start is refused. `/rm <id>` deletes a
+  finished entry and names what it removed; the running one is left to `/stop` and
+  `/cancel`, because deleting a timer the user may only be inspecting loses it silently.
+  `SessionStore.retime` cannot clear `end_at` — the `one_running` trigger guards inserts
+  only, so an update could otherwise leave two running rows.
+  The other two bots follow the same shape from the ids their `/list` prints:
+  `/edit <id> 45 dinner #food` fixes a money entry's amount and label, and an
+  `income`/`expense` word in front changes the kind (a mis-typed expense that was really
+  money in flips the day's net rather than only its wording); `/rm <id>` deletes it, and
+  the day's totals follow. `/edit <id> water the garden #yard` rewrites a todo, leaving
+  its open/done state to `/done`. A money edit keeps the entry's date, so correcting an
+  amount never moves it to another day.
 - **Money is stored in minor units** (`transactions.amount`, integer) and written
   plainly — `12`, `12.5`, `12.50` — so no total drifts and a bad amount is refused
   rather than guessed. The display symbol is `AppConfig.currency`. An amount over
@@ -45,7 +79,10 @@ Last updated: 2026-12-06
   history rather than being swallowed. `ChatThread.say` catches it, so a handler
   bug is a bad reply and not a dead screen — the guard, not the fix.
 - **`/list` for money** shows the day's entries with a net footer plus an
-  In/Out summary line.
+  In/Out summary line. **`/summary [week|month]`** adds the ledger up by category — the
+  current week from Monday, or the current calendar month, both ending now — one card
+  per category with its signed total and In/Out badges, a Net footer, and the range in
+  the JSON. Money with no category is its own `—` row rather than hidden.
 - **`/list` for todos** shows the open items as `#id` + task, so `/done 2` has an id to
   use; `done` and `all` widen the scope.
 - **Sessions persist** in SQLite; chat messages do not, by design. Nothing anyone types
@@ -201,7 +238,7 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/models/taxonomy.dart` | `Taxonomy.tag` / `.category` and the `Label` they share |
 | `lib/models/reply_card.dart` | `ReplyCard` (title, figure, muted meta) and the `ReplyList` a bot sends |
 | `lib/bots/bot_engine.dart` | scaffold: `BotCommand`, `BotReply`, `BotHandler`, dispatch, help, `suggest`, conversation commands |
-| `lib/bots/args.dart` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and amount |
+| `lib/bots/args.dart` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and range, amount |
 | `lib/bots/bot_text.dart` | clock/day/duration/money formatting and the `@category #tag` marks |
 | `lib/bots/bot_registry.dart` | sidebar `BotKind` → engine, the one wiring point |
 | `lib/bots/time_bot.dart` | Time Tracker commands, labels, midnight notes |
@@ -212,6 +249,7 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/data/todo_store.dart` | `todos` + `todo_tags` |
 | `lib/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
 | `lib/data/atomic.dart` | the one-transaction helper the three stores write entries through |
+| `lib/data/undo.dart` | the last destructive action in memory, for `/undo` |
 | `lib/screens/chat_screen.dart` | sidebar or drawer / panel wiring, the `/` shortcut, picking a suggestion, sending, opening settings |
 | `lib/screens/settings_screen.dart` | the theme picker and the export/import buttons |
 | `lib/widgets/chat_panel.dart` | floating header, menu and settings buttons, backdrop fades, message list, suggestion overlay, composer |
@@ -224,12 +262,13 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 | `lib/widgets/glass_surface.dart` | the blurred, hairlined, shadowed plate the floating chrome sits on |
 | `lib/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
 | `mockups/` | the design the UI follows — static HTML + CSS, not shipped |
-| `test/*` | 82 tests across 9 files |
+| `test/*` | 122 tests across 10 files |
 
-Test files: `time_bot_test.dart` (commands, labels, filters, midnight split, icons),
-`finance_bot_test.dart` (amounts, labels, day ledger, filters), `todo_bot_test.dart`
-(add/list/done/rm, scopes, filters), `bot_engine_test.dart` (scaffold, suggestions,
-parity, `BotText`, `ChatThread.say` and `/clear`), `session_store_test.dart`
+Test files: `time_bot_test.dart` (commands, labels, filters, ranges, midnight split,
+`/again`, edit/rm, undo, icons), `finance_bot_test.dart` (amounts, labels, day ledger,
+ranges, `/summary`, filters, edit/rm, undo), `todo_bot_test.dart`
+(add/list/edit/done/undone/rm, undo, scopes, filters), `bot_engine_test.dart` (scaffold,
+suggestions, parity, `BotText`, `ChatThread.say` and `/clear`), `session_store_test.dart`
 (persistence, trigger, migration, labels across tables, chat-not-stored),
 `settings_test.dart` (the five themes, the persisted choice, backup round trips and
 refusals, the settings screen), `composer_shortcut_test.dart` (shortcut, palette),
@@ -304,7 +343,7 @@ the cascades real. Column names are `snake_case`, Dart stays `camelCase`.
 
 ```bash
 flutter analyze               # clean
-flutter test                  # 82/82 pass
+flutter test                  # 122/122 pass
 flutter build linux --debug   # builds with file_selector; libsqlite3.so ships in the bundle
 ```
 
@@ -343,9 +382,8 @@ All of the above is **uncommitted**. The only commit in the repo is `bc980d7`
 
 ## Next
 
-- Filtering by date range (`/list 2026-12-01..07`).
-- Weekly/monthly summary once there is money and time worth reading.
-- Editing a past entry's labels.
-- Undo for a finished session (`/undo`) and for `/rm`.
 - Keyboard navigation in the suggestion list (↑ ↓ Enter) instead of tap only.
 - A scheduled backup, and a one-tap restore of the newest file.
+- `/summary` for time, grouping by label and category (money proved the shape first).
+- One merged plate for a multi-day `/list` range, if the reply-per-day gets noisy
+  enough to redesign `reply_list_view.dart`.

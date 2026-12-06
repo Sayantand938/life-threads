@@ -91,8 +91,8 @@ void main() {
     final listing = say('/list', at(6, 12, 0));
     expect(listing, contains('2026-12-06'));
     // title, figure and the muted line, one entry per card
-    expect(listing, contains('deep work | 1:15 | 09:30-10:45'));
-    expect(listing, contains('email | 0:30 | 11:00-11:30'));
+    expect(listing, contains('deep work | 1:15 | #1 · 09:30-10:45'));
+    expect(listing, contains('email | 0:30 | #2 · 11:00-11:30'));
     expect(listing, contains('Total | 1:45'));
     expect(listing, isNot(contains('~')));
   });
@@ -292,9 +292,246 @@ void main() {
     final list = reply.list!;
     expect(list.cards.single.title, 'deep work');
     expect(list.cards.single.figure, '1:30');
-    expect(list.cards.single.meta, ['09:00-10:30']);
+    expect(list.cards.single.meta, ['#1', '09:00-10:30']);
     expect(list.footer?.title, 'Total');
     expect(list.footer?.figure, '1:30');
+  });
+
+  // Editing and deleting -----------------------------------------------
+
+  /// The id a card carries — what /edit and /rm take.
+  ReplyCard cardAt(String day, String title) => bot
+      .handle('/list $day', now: at(6, 12, 0))
+      .first
+      .list!
+      .cards
+      .firstWhere((card) => card.title.startsWith(title));
+
+  test('every card carries the id /edit and /rm take', () {
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+
+    final card = cardAt('', 'deep work');
+    expect(card.meta.first, '#1');
+    expect(card.data['id'], 1);
+  });
+
+  test('/edit relabels an entry and replaces its marks', () {
+    say('/tag add old', at(6, 8, 0));
+    say('/category add work', at(6, 8, 1));
+    say('/start deep work #old @work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+
+    final edited = say('/edit 1 deep focus #focus', at(6, 10, 5));
+    expect(edited, contains('Updated #1 — "deep focus" #focus'));
+
+    final listing = say('/list', at(6, 10, 6));
+    expect(listing, contains('deep focus'));
+    // the marks are replaced, not added to, and the times are untouched
+    expect(listing, isNot(contains('#old')));
+    expect(listing, isNot(contains('@work')));
+    expect(listing, contains('09:00-10:00'));
+    // a label named for the first time is created, like /start does
+    expect(listing, contains('#focus'));
+  });
+
+  test('/edit refuses an entry it cannot find and a bad clock', () {
+    expect(say('/edit 9 deep work', at(6, 9, 0)), contains('No session "9"'));
+    expect(say('/edit', at(6, 9, 0)), contains('Usage: /edit <id>'));
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    expect(say('/edit 1 start 9', at(6, 10, 1)), contains('Use /edit 1 start'));
+    expect(say('/edit 1 end 25:00', at(6, 10, 2)), contains('Use /edit 1 end'));
+  });
+
+  test('/edit moves a time, and refuses an end before the start', () {
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+
+    expect(
+      say('/edit 1 end 10:30', at(6, 10, 5)),
+      contains('Moved #1 "deep work" — 1h 30m (09:00 → 10:30)'),
+    );
+    expect(say('/list', at(6, 10, 6)), contains('09:00-10:30'));
+
+    expect(
+      say('/edit 1 start 11:00', at(6, 10, 7)),
+      contains('must be after the start'),
+    );
+    // +1 keeps an overnight entry whole, one row with an absolute end
+    expect(
+      say('/edit 1 end 01:00 +1', at(6, 10, 8)),
+      contains('16h 00m (09:00 → 01:00)'),
+    );
+  });
+
+  test('/edit works on the running session without touching its times', () {
+    say('/start deep work', at(6, 9, 0));
+    expect(
+      say('/edit 1 deep focus', at(6, 9, 30)),
+      contains('Updated #1 — "deep focus"'),
+    );
+    expect(say('/status', at(6, 9, 31)), contains('"deep focus"'));
+    expect(say('/status', at(6, 9, 31)), contains('started 09:00'));
+  });
+
+  test('/rm deletes a finished entry and leaves the running one alone', () {
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    say('/start email', at(6, 11, 0));
+
+    expect(say('/rm 2', at(6, 11, 5)), contains('/cancel discards it'));
+    expect(say('/rm 9', at(6, 11, 6)), contains('No session 9'));
+    expect(say('/rm', at(6, 11, 6)), contains('Usage: /rm <id>'));
+
+    expect(
+      say('/rm 1', at(6, 11, 7)),
+      contains('Deleted #1 "deep work" — 1h 00m (09:00 → 10:00)'),
+    );
+    final after = say('/list', at(6, 11, 8));
+    expect(after, isNot(contains('deep work')));
+    expect(after, contains('email'));
+  });
+
+  test('/again repeats a finished entry with its marks, starting now', () {
+    say('/tag add focus', at(6, 8, 0));
+    say('/category add work', at(6, 8, 1));
+    say('/start deep work @work #focus', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+
+    expect(
+      say('/again 1', at(6, 11, 0)),
+      contains('Started "deep work" @work #focus again at 11:00'),
+    );
+
+    // a new row from now, with the same label and marks
+    final running = store.running()!;
+    expect(running.id, isNot(1));
+    expect(running.label, 'deep work');
+    expect(running.category, 'work');
+    expect(running.tags, ['focus']);
+    expect(running.start, at(6, 11, 0));
+
+    // the entry it repeated keeps its own times
+    expect(store.find(1)!.end, at(6, 10, 0));
+  });
+
+  test('/again is refused under a timer, and needs an id that exists', () {
+    expect(say('/again 9', at(6, 9, 0)), contains('No session "9"'));
+
+    say('/start deep work', at(6, 9, 0));
+    expect(say('/again 1', at(6, 9, 30)), contains('Already timing'));
+  });
+
+  test('list reads a range one day at a time', () {
+    say('/start monday work', at(1, 9, 0));
+    say('/stop', at(1, 10, 0));
+    say('/start tuesday work', at(2, 9, 0));
+    say('/stop', at(2, 10, 0));
+
+    final range = bot.handle('/list 2026-12-01..02', now: at(6, 12, 0));
+    expect(range, hasLength(2));
+    expect(range.first.text, contains('2026-12-01'));
+    expect(range.first.list!.cards.single.title, 'monday work');
+    expect(range.last.text, contains('2026-12-02'));
+    expect(range.last.list!.cards.single.title, 'tuesday work');
+
+    // a quiet range is one line, not a reply per empty day
+    expect(
+      say('/list 2026-12-03..05', at(6, 12, 0)),
+      contains('Nothing tracked from 2026-12-03 to 2026-12-05'),
+    );
+  });
+
+  test('a range is capped at 31 days and needs both ends', () {
+    // 31 days is the most one list may draw
+    expect(
+      say('/list 2026-12-01..31', at(6, 12, 0)),
+      contains('Nothing tracked from 2026-12-01 to 2026-12-31'),
+    );
+    expect(
+      say('/list 2026-12-01..2027-01-01', at(6, 12, 0)),
+      contains('up to 31 days'),
+    );
+    // half a range, a backwards one, an impossible day and a bare year
+    for (final bad in [
+      '..2026-12-05',
+      '2026-12-05..',
+      '2026-12-31..01',
+      '2026-12-01..90',
+      '2026-02-31..2026-03-02',
+    ]) {
+      expect(
+        say('/list $bad', at(6, 12, 0)),
+        contains('up to 31 days'),
+        reason: bad,
+      );
+    }
+  });
+
+  test('/undo brings a deleted entry back with its marks', () {
+    say('/category add work', at(6, 8, 0));
+    say('/tag add focus', at(6, 8, 1));
+    say('/start deep work @work #focus', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    say('/rm 1', at(6, 10, 1));
+
+    expect(
+      say('/undo', at(6, 10, 2)),
+      contains('Undid /rm "deep work" — back as #2.'),
+    );
+    final listing = say('/list', at(6, 10, 3));
+    expect(listing, contains('deep work'));
+    expect(listing, contains('09:00-10:00'));
+    expect(listing, contains('@work'));
+    expect(listing, contains('#focus'));
+
+    // one level only
+    expect(say('/undo', at(6, 10, 4)), contains('Nothing to undo'));
+  });
+
+  test('/undo of a stop runs the entry again, unless a timer already does', () {
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    expect(
+      say('/undo', at(6, 10, 1)),
+      contains('Undid /stop "deep work" — "deep work" is running again.'),
+    );
+    expect(store.running()!.id, 1);
+
+    // a second timer has started since: the undo refuses rather than leave two
+    say('/stop', at(6, 10, 2));
+    say('/start email', at(6, 10, 3));
+    expect(
+      say('/undo', at(6, 10, 4)),
+      contains('Something is running — /stop it first.'),
+    );
+    expect(store.running()!.label, 'email');
+  });
+
+  test('/undo of an edit puts the old label and time back', () {
+    say('/start deep work @work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    say('/edit 1 deep focus', at(6, 10, 1));
+    expect(say('/undo', at(6, 10, 2)), contains('#1 is back to "deep work"'));
+    expect(say('/list', at(6, 10, 3)), contains('@work'));
+    expect(say('/list', at(6, 10, 3)), isNot(contains('deep focus')));
+
+    say('/edit 1 end 11:00', at(6, 10, 4));
+    expect(
+      say('/undo', at(6, 10, 5)),
+      contains('Undid /edit #1 end — #1 is back at 10:00.'),
+    );
+    expect(say('/list', at(6, 10, 6)), contains('09:00-10:00'));
+  });
+
+  test('a refused command leaves the last undo alone', () {
+    say('/start deep work', at(6, 9, 0));
+    say('/stop', at(6, 10, 0));
+    say('/rm 1', at(6, 10, 1));
+
+    expect(say('/edit 9 nope', at(6, 10, 2)), contains('No session "9"'));
+    expect(say('/undo', at(6, 10, 3)), contains('back as #2'));
   });
 
   test('list takes today, yesterday and a date', () {
@@ -368,6 +605,10 @@ void main() {
       '/stop',
       '/status',
       '/cancel',
+      '/again',
+      '/edit',
+      '/rm',
+      '/undo',
       '/list',
       '/tag',
       '/category',

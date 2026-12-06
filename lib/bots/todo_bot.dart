@@ -39,7 +39,14 @@ class TodoBot extends BotEngine {
       'the list',
     ),
     BotCommand('done', '/done <id>', 'tick one off'),
+    BotCommand('undone', '/undone <id>', 'put a finished one back'),
+    BotCommand(
+      'edit',
+      '/edit <id> <task> [@category] [#tag…]',
+      "rewrite a task's text and marks",
+    ),
     BotCommand('rm', '/rm <id>', 'delete one'),
+    BotCommand('undo', '/undo', 'put back the last delete or edit'),
     BotCommand('help', '/help', 'this message'),
   ];
 
@@ -48,14 +55,20 @@ class TodoBot extends BotEngine {
     'add': (args, now) => [_add(args, now)],
     'list': (args, now) => _list(args),
     'done': (args, now) => [_done(args, now)],
+    'undone': (args, _) => [_undone(args)],
+    'edit': (args, _) => [_edit(args)],
     'rm': (args, _) => [_rm(args)],
+    'undo': (_, _) => [undoLast(_store)],
   };
 
   @override
   String get helpNote =>
       'Ids come from /list. A #tag or @category is created the first time you\n'
       'write it (/tag add and /category add still work). /list shows open\n'
-      'items; add done or all for the rest.';
+      'items; add done or all for the rest.\n'
+      '/edit <id> <task> rewrites a task, /done <id> ticks it off, /undone\n'
+      '<id> puts it back on the list, /rm <id> deletes it. /undo puts back the\n'
+      'last delete or edit.';
 
   BotReply _add(String args, DateTime now) {
     final marks = parseMarks(args);
@@ -149,12 +162,92 @@ class TodoBot extends BotEngine {
     return BotReply('Done: "${todo.text}".', icon: AppConfig.doneIcon);
   }
 
+  BotReply _undone(String args) {
+    final todo = _byId(args);
+    if (todo == null) {
+      return BotReply('No todo ${args.trim()}. /list shows the ids.');
+    }
+    if (!todo.isDone) return BotReply('#${todo.id} is already open.');
+    _store.todos.reopen(todo.id!);
+    return BotReply(
+      '#${todo.id} "${todo.text}" is open again.',
+      icon: AppConfig.undoneIcon,
+    );
+  }
+
+  BotReply _edit(String args) {
+    final words = wordsOf(args);
+    if (words.isEmpty) {
+      return const BotReply('Usage: /edit <id> <task> — /list shows the ids.');
+    }
+    final todo = _byId(words.first);
+    if (todo == null) {
+      return BotReply('No todo "${words.first}". /list shows the ids.');
+    }
+
+    final marks = parseMarks(words.skip(1).join(' '));
+    if (marks.words.isEmpty) {
+      return const BotReply('Usage: /edit <id> <task> [@category] [#tag…]');
+    }
+    if (marks.categories.length > 1) {
+      return BotReply(
+        'One category per todo — got '
+        '${marks.categories.map((name) => '@$name').join(' ')}.',
+      );
+    }
+    final resolved = resolveMarks(_store, marks);
+
+    _store.todos.edit(
+      todo.id!,
+      marks.words.join(' '),
+      categoryId: resolved.categoryId,
+      tagIds: resolved.tagIds,
+    );
+    // recorded only after the write, so a refused edit cannot be "undone"
+    _store.undo.record('/edit #${todo.id}', () {
+      final marks = existingMarks(
+        _store,
+        category: todo.category,
+        tags: todo.tags,
+      );
+      _store.todos.edit(
+        todo.id!,
+        todo.text,
+        categoryId: marks.categoryId,
+        tagIds: marks.tagIds,
+      );
+      return '#${todo.id} is back to "${todo.text}"';
+    });
+    final updated = _store.todos.find(todo.id!)!;
+    return BotReply(
+      'Updated #${updated.id} — "${updated.text}"'
+      '${BotText.marks(updated.category, updated.tags)}'
+      '${createdNote(resolved.created)}.',
+      icon: AppConfig.editIcon,
+    );
+  }
+
   BotReply _rm(String args) {
     final todo = _byId(args);
     if (todo == null) {
       return BotReply('No todo ${args.trim()}. /list shows the ids.');
     }
     _store.todos.remove(todo.id!);
+    _store.undo.record('/rm "${todo.text}"', () {
+      final marks = existingMarks(
+        _store,
+        category: todo.category,
+        tags: todo.tags,
+      );
+      final back = _store.todos.restoreTask(
+        todo.text,
+        todo.createdAt,
+        doneAt: todo.doneAt,
+        categoryId: marks.categoryId,
+        tagIds: marks.tagIds,
+      );
+      return 'back as #${back.id}';
+    });
     return BotReply(
       'Deleted #${todo.id} "${todo.text}".',
       icon: AppConfig.discardIcon,

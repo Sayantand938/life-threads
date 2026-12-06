@@ -68,10 +68,69 @@ class TodoStore {
       _hydrate(_db.select('select * from todos where id = ?', [id]))
           .firstOrNull;
 
+  /// Replaces a task's text and marks in one transaction; its state stays.
+  void edit(
+    int id,
+    String text, {
+    int? categoryId,
+    List<int> tagIds = const [],
+  }) => atomically(_db, () {
+    _db.execute('update todos set text = ?, category_id = ? where id = ?', [
+      text,
+      categoryId,
+      id,
+    ]);
+    _db.execute('delete from todo_tags where todo_id = ?', [id]);
+    for (final tagId in tagIds) {
+      _db.execute(
+        'insert or ignore into todo_tags (todo_id, tag_id) values (?, ?)',
+        [id, tagId],
+      );
+    }
+  });
+
   void complete(int id, DateTime at) => _db.execute(
     'update todos set done_at = ? where id = ?',
     [at.millisecondsSinceEpoch, id],
   );
+
+  /// Puts a finished task back on the open list — `/undone`'s one write.
+  void reopen(int id) =>
+      _db.execute('update todos set done_at = null where id = ?', [id]);
+
+  /// Writes a deleted task back as it was: [add] would stamp today's date and
+  /// lose the fact that it was finished. The id cannot be kept, so the caller
+  /// names the new one.
+  Todo restoreTask(
+    String text,
+    DateTime createdAt, {
+    DateTime? doneAt,
+    int? categoryId,
+    List<int> tagIds = const [],
+  }) {
+    // one transaction, so a bad tag id leaves no half-restored task
+    late final int id;
+    atomically(_db, () {
+      _db.execute(
+        'insert into todos (text, created_at, done_at, category_id) '
+        'values (?, ?, ?, ?)',
+        [
+          text,
+          createdAt.millisecondsSinceEpoch,
+          doneAt?.millisecondsSinceEpoch,
+          categoryId,
+        ],
+      );
+      id = _db.lastInsertRowId;
+      for (final tagId in tagIds) {
+        _db.execute(
+          'insert or ignore into todo_tags (todo_id, tag_id) values (?, ?)',
+          [id, tagId],
+        );
+      }
+    });
+    return find(id)!;
+  }
 
   void remove(int id) => _db.execute('delete from todos where id = ?', [id]);
 

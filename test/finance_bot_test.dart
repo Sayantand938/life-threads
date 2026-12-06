@@ -123,6 +123,188 @@ void main() {
     expect(say('/list sometime', at(6, 13, 0)), contains('I read days as'));
   });
 
+  // Editing and deleting -----------------------------------------------
+
+  test('every card carries the id /edit and /rm take', () {
+    say('/income 100 pay', at(6, 9, 0));
+
+    final card = bot
+        .handle('/list', now: at(6, 13, 0))
+        .first
+        .list!
+        .cards
+        .single;
+    expect(card.meta, ['#1', '09:00']);
+    expect(card.data['id'], 1);
+  });
+
+  test('/edit fixes an amount and label, and replaces the marks', () {
+    label('/category add work');
+    label('/tag add old');
+    say('/expense 40 lunch @work #old', at(6, 12, 0));
+
+    final edited = say('/edit 1 45 dinner #food', at(6, 12, 5));
+    expect(edited, contains('Updated #1 — -₹45.00 expense "dinner" #food'));
+
+    final listing = say('/list', at(6, 12, 6));
+    expect(listing, contains('dinner'));
+    expect(listing, contains('-₹45.00'));
+    // the marks are replaced, the day and the kind are kept
+    expect(listing, isNot(contains('#old')));
+    expect(listing, isNot(contains('@work')));
+    expect(listing, contains('12:00'));
+  });
+
+  test('/edit can change the kind, and refuses a bad amount', () {
+    say('/expense 40 lunch', at(6, 12, 0));
+
+    // the expense was really money in: the net total flips, not just the label
+    expect(
+      say('/edit 1 income 40 refund', at(6, 12, 5)),
+      contains('Updated #1 — ₹40.00 income "refund"'),
+    );
+    expect(say('/list', at(6, 12, 6)), contains('Net | ₹40.00'));
+
+    expect(say('/edit 1 0 lunch', at(6, 12, 7)), contains('Usage: /edit 1'));
+    expect(say('/edit 1 lots lunch', at(6, 12, 8)), contains('Usage: /edit 1'));
+    expect(say('/edit', at(6, 12, 9)), contains('Usage: /edit <id>'));
+  });
+
+  test('/rm deletes an entry and takes its amount out of the total', () {
+    say('/income 100 pay', at(6, 9, 0));
+    say('/expense 40 lunch', at(6, 12, 0));
+
+    expect(say('/rm 9', at(6, 13, 0)), contains('No entry 9'));
+    expect(say('/rm', at(6, 13, 0)), contains('Usage: /rm <id>'));
+
+    expect(
+      say('/rm 2', at(6, 13, 1)),
+      contains('Deleted #2 — -₹40.00 expense "lunch"'),
+    );
+    final after = say('/list', at(6, 13, 2));
+    expect(after, isNot(contains('lunch')));
+    expect(after, contains('Net | ₹100.00'));
+  });
+
+  test('/summary adds the week up by category, uncategorised last', () {
+    label('/category add work');
+    label('/category add home');
+
+    // 2026-12-06 is a Sunday: the week runs Mon 30 Nov - Sun 6 Dec
+    say('/income 1500 salary @work', at(6, 9, 0));
+    say('/expense 40 lunch @home', at(6, 12, 0));
+    say('/expense 9 coffee @home', at(2, 8, 0));
+    say('/expense 10 bus', at(6, 13, 0));
+    say('/expense 99 old', at(29, 9, 0)); // last month, outside the week
+
+    final reply = bot.handle('/summary', now: at(6, 18, 0)).single;
+    expect(reply.text, 'This week — 2026-11-30..2026-12-06');
+
+    final list = reply.list!;
+    expect(list.range, '2026-11-30..2026-12-06');
+    // money that belongs nowhere is a row, not a gap
+    expect(list.cards.map((card) => card.title), ['home', 'work', '—']);
+    expect(list.cards.first.figure, '-₹49.00');
+    expect(list.cards.first.meta, ['In ₹0.00', 'Out ₹49.00']);
+    expect(list.cards[1].figure, '₹1500.00');
+    expect(list.cards.last.figure, '-₹10.00');
+    expect(list.footer?.title, 'Net');
+    expect(list.footer?.figure, '₹1441.00');
+
+    // the JSON carries the same numbers as the cards
+    final json = list.toJson();
+    expect(json['range'], '2026-11-30..2026-12-06');
+    final summary = json['summary']! as Map<String, Object?>;
+    expect(summary['income_minor'], 150000);
+    expect(summary['expense_minor'], 5900);
+    final entries = json['entries']! as List;
+    expect(entries[1], containsPair('net_minor', 150000));
+    expect(entries.last, containsPair('net_minor', -1000));
+  });
+
+  test('/summary month starts at the first of the month', () {
+    say('/income 100 pay', at(6, 9, 0));
+
+    final reply = bot.handle('/summary month', now: at(6, 18, 0)).single;
+    expect(reply.list!.range, '2026-12-01..2026-12-06');
+    expect(reply.list!.cards.single.title, '—');
+
+    expect(
+      say('/summary year', at(6, 18, 0)),
+      contains('Usage: /summary [week|month]'),
+    );
+  });
+
+  test('/summary with nothing recorded says so', () {
+    expect(
+      say('/summary', at(6, 9, 0)),
+      contains('Nothing recorded this week'),
+    );
+    expect(
+      say('/summary month', at(6, 9, 0)),
+      contains('Nothing recorded this month'),
+    );
+  });
+
+  test('list reads a range one day at a time', () {
+    say('/income 100 pay', at(1, 9, 0));
+    say('/expense 40 lunch', at(2, 12, 0));
+
+    final range = bot.handle('/list 2026-12-01..02', now: at(6, 13, 0));
+    expect(range, hasLength(4)); // a plate and an In/Out line per day
+    expect(range.first.text, '2026-12-01');
+    expect(range.first.list!.cards.single.title, 'pay');
+    expect(range[2].text, '2026-12-02');
+    expect(range[2].list!.cards.single.title, 'lunch');
+
+    expect(
+      say('/list 2026-12-03..05', at(6, 13, 0)),
+      contains('Nothing recorded from 2026-12-03 to 2026-12-05'),
+    );
+    expect(
+      say('/list 2026-12-01..90', at(6, 13, 0)),
+      contains('up to 31 days'),
+    );
+  });
+
+  test('/undo brings a deleted entry back with its marks', () {
+    label('/category add work');
+    label('/tag add morning');
+    say('/expense 40 lunch @work #morning', at(6, 12, 0));
+    say('/rm 1', at(6, 12, 1));
+
+    expect(
+      say('/undo', at(6, 12, 2)),
+      contains('Undid /rm "lunch" — back as #2.'),
+    );
+    final after = say('/list', at(6, 12, 3));
+    expect(after, contains('lunch'));
+    expect(after, contains('-₹40.00'));
+    expect(after, contains('@work'));
+    expect(after, contains('#morning'));
+
+    // one level only
+    expect(say('/undo', at(6, 12, 4)), contains('Nothing to undo'));
+  });
+
+  test('/undo puts an edited entry back', () {
+    say('/expense 40 lunch', at(6, 12, 0));
+    say('/edit 1 income 45 refund', at(6, 12, 1));
+
+    expect(say('/undo', at(6, 12, 2)), contains('#1 is back to "lunch"'));
+    final after = say('/list', at(6, 12, 3));
+    expect(after, contains('-₹40.00'));
+    expect(after, contains('Net | -₹40.00'));
+  });
+
+  test('a refused command leaves the last undo alone', () {
+    say('/expense 40 lunch', at(6, 12, 0));
+    say('/rm 1', at(6, 12, 1));
+
+    expect(say('/edit 9 lots nope', at(6, 12, 2)), contains('No entry "9"'));
+    expect(say('/undo', at(6, 12, 3)), contains('back as #2'));
+  });
+
   test('list filters by tag and category, with and and or', () {
     label('/tag add work');
     label('/tag add home');

@@ -53,6 +53,7 @@ class ReplyList {
     this.cards, {
     required this.bot,
     this.date,
+    this.range,
     this.summary,
     this.footer,
   });
@@ -65,6 +66,10 @@ class ReplyList {
   /// The day the list covers, `YYYY-MM-DD`; a todo list has no day.
   final String? date;
 
+  /// The span a summary covers, `2026-12-01..2026-12-06`; a list of one day
+  /// uses [date] instead.
+  final String? range;
+
   /// The numbers the cards add up to: minutes, income and expense, a count.
   final Map<String, Object?>? summary;
 
@@ -76,6 +81,7 @@ class ReplyList {
   Map<String, Object?> toJson() => {
     'bot': bot,
     'date': date,
+    'range': ?range,
     'summary': ?summary,
     'entries': [for (final card in cards) card.toJson()],
   };

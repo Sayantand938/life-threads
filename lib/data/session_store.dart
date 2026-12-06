@@ -9,6 +9,7 @@ import '../models/models.dart';
 import 'atomic.dart';
 import 'finance_store.dart';
 import 'todo_store.dart';
+import 'undo.dart';
 
 /// Session storage and the `#tag` / `@category` registry every bot shares. The
 /// money and todo tables live in the same file, behind [finance] and [todos], so
@@ -42,6 +43,10 @@ class SessionStore {
 
   /// The todo list, likewise.
   late final todos = TodoStore(_db);
+
+  /// The last destructive action, shared by the three bots: one store, one
+  /// `/undo`. In memory only, so it dies with the process.
+  late final undo = Undo();
 
   void close() => _db.close();
 
@@ -273,6 +278,9 @@ class SessionStore {
     'select * from sessions where end_at is not null order by end_at desc limit 1',
   );
 
+  TimeSession? find(int id) =>
+      _one('select * from sessions where id = ?', [id]);
+
   TimeSession start(
     String label,
     DateTime at, {
@@ -298,9 +306,85 @@ class SessionStore {
     return _one('select * from sessions where id = ?', [id])!;
   }
 
+  /// Writes a deleted entry back with the times it had. The id cannot be kept
+  /// (`sessions` counts rows), so the caller names the new one.
+  TimeSession restoreSession(
+    String label,
+    DateTime start,
+    DateTime end, {
+    int? categoryId,
+    List<int> tagIds = const [],
+  }) {
+    // one transaction, so a bad tag id leaves no half-restored entry
+    late final int id;
+    atomically(_db, () {
+      _db.execute(
+        'insert into sessions (label, start_at, end_at, category_id) '
+        'values (?, ?, ?, ?)',
+        [
+          label,
+          start.millisecondsSinceEpoch,
+          end.millisecondsSinceEpoch,
+          categoryId,
+        ],
+      );
+      id = _db.lastInsertRowId;
+      for (final tagId in tagIds) {
+        _db.execute(
+          'insert or ignore into session_tags (session_id, tag_id) '
+          'values (?, ?)',
+          [id, tagId],
+        );
+      }
+    });
+    return _one('select * from sessions where id = ?', [id])!;
+  }
+
   void stop(int id, DateTime at) => _db.execute(
     'update sessions set end_at = ? where id = ?',
     [at.millisecondsSinceEpoch, id],
+  );
+
+  /// Clears an entry's end so it runs again, for undoing a `/stop`. False when
+  /// a session already is: `one_running` guards inserts only, so this check is
+  /// the guard. [retime] deliberately cannot clear the end.
+  bool reopen(int id) {
+    if (running() != null) return false;
+    _db.execute('update sessions set end_at = null where id = ?', [id]);
+    return true;
+  }
+
+  /// Replaces an entry's label and marks, leaving its times alone — so it works
+  /// on a running session too. One transaction: a bad tag id cannot leave the
+  /// session with half its tags.
+  void relabel(
+    int id,
+    String label, {
+    int? categoryId,
+    List<int> tagIds = const [],
+  }) => atomically(_db, () {
+    _db.execute('update sessions set label = ?, category_id = ? where id = ?', [
+      label,
+      categoryId,
+      id,
+    ]);
+    _db.execute('delete from session_tags where session_id = ?', [id]);
+    for (final tagId in tagIds) {
+      _db.execute(
+        'insert or ignore into session_tags (session_id, tag_id) '
+        'values (?, ?)',
+        [id, tagId],
+      );
+    }
+  });
+
+  /// Moves an entry's absolute start and/or end. The end is never cleared: the
+  /// `one_running` trigger guards inserts only, so an update that nulled
+  /// `end_at` would leave two running rows.
+  void retime(int id, {DateTime? start, DateTime? end}) => _db.execute(
+    'update sessions set start_at = coalesce(?, start_at), '
+    'end_at = coalesce(?, end_at) where id = ?',
+    [start?.millisecondsSinceEpoch, end?.millisecondsSinceEpoch, id],
   );
 
   void delete(int id) => _db.execute('delete from sessions where id = ?', [id]);

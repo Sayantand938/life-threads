@@ -212,7 +212,11 @@ abstract final class AppConfig {
   static const incomeIcon = Icons.south_west_rounded;
   static const expenseIcon = Icons.north_east_rounded;
   static const addIcon = Icons.add_rounded;
+  static const editIcon = Icons.edit_outlined;
   static const doneIcon = Icons.check_rounded;
+  static const undoIcon = Icons.history_rounded;
+  static const reopenIcon = Icons.replay_rounded;
+  static const undoneIcon = Icons.undo_rounded;
   static const replyIconSize = 15.0;
 
   // Settings copy
