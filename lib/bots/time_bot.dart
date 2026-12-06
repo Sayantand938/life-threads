@@ -4,6 +4,7 @@ import '../models/models.dart';
 import 'args.dart';
 import 'bot_engine.dart';
 import 'bot_text.dart';
+import 'label_admin.dart';
 
 /// The Time Tracker Bot: slash commands over the stored sessions.
 ///
@@ -43,12 +44,7 @@ class TimeBot extends BotEngine {
     ),
     BotCommand('rm', '/rm <id>', 'delete a finished entry'),
     BotCommand('undo', '/undo', 'put back the last delete, edit or stop'),
-    BotCommand('tag', '/tag <list|add|rename|delete> [name]', 'manage #tags'),
-    BotCommand(
-      'category',
-      '/category <list|add|rename|delete> [name]',
-      'manage @categories',
-    ),
+    ...labelCommands,
     BotCommand('help', '/help', 'this message'),
   ];
 
@@ -63,8 +59,10 @@ class TimeBot extends BotEngine {
     'undo': (_, _) => [undoLast(_store)],
     'status': (_, now) => [_status(now)],
     'list': (args, now) => _list(args, now),
-    'tag': (args, _) => [BotReply(_manage(Taxonomy.tag, args))],
-    'category': (args, _) => [BotReply(_manage(Taxonomy.category, args))],
+    'tag': (args, _) => [BotReply(manageLabels(_store, Taxonomy.tag, args))],
+    'category': (args, _) => [
+      BotReply(manageLabels(_store, Taxonomy.category, args)),
+    ],
   };
 
   @override
@@ -468,80 +466,6 @@ class TimeBot extends BotEngine {
         ),
     ];
   }
-
-  // Labels -----------------------------------------------------------------
-
-  String _manage(Taxonomy kind, String args) {
-    final words = wordsOf(args);
-    final verb = words.isEmpty ? 'list' : words.first.toLowerCase();
-    final names = words.skip(1).map(kind.bare).toList();
-    return switch (verb) {
-      'list' => _show(kind),
-      'add' => _add(kind, names),
-      'rename' => _rename(kind, names),
-      'delete' => _delete(kind, names),
-      _ => _usage(kind),
-    };
-  }
-
-  static String _usage(Taxonomy kind) =>
-      'Usage: /${kind.name} list | add <name> | '
-      'rename <old> <new> | delete <name>';
-
-  String _show(Taxonomy kind) {
-    final labels = _store.labels(kind);
-    if (labels.isEmpty) {
-      return 'No ${kind.plural} yet. /${kind.name} add <name>';
-    }
-    return labels
-        .map(
-          (label) =>
-              '${kind.sigil}${label.name} — '
-              '${_entries(_store.labelUse(kind, label.id))}',
-        )
-        .join('\n');
-  }
-
-  String _add(Taxonomy kind, List<String> names) {
-    if (names.length != 1) return _usage(kind);
-    final existing = _store.label(kind, names.single);
-    if (existing != null) {
-      return '${kind.sigil}${existing.name} is already a ${kind.name}.';
-    }
-    final added = _store.addLabel(kind, names.single);
-    return 'Added ${kind.sigil}${added.name}.';
-  }
-
-  String _rename(Taxonomy kind, List<String> names) {
-    if (names.length != 2) return _usage(kind);
-    final existing = _store.label(kind, names.first);
-    if (existing == null) {
-      return 'No ${kind.name} ${kind.sigil}${names.first}.';
-    }
-    final clash = _store.label(kind, names.last);
-    if (clash != null && clash.id != existing.id) {
-      return '${kind.sigil}${clash.name} already exists.';
-    }
-    _store.renameLabel(kind, existing.id, names.last);
-    return 'Renamed ${kind.sigil}${existing.name} → '
-        '${kind.sigil}${names.last} (past entries follow).';
-  }
-
-  String _delete(Taxonomy kind, List<String> names) {
-    if (names.length != 1) return _usage(kind);
-    final existing = _store.label(kind, names.single);
-    if (existing == null) {
-      return 'No ${kind.name} ${kind.sigil}${names.single}.';
-    }
-    final uses = _store.labelUse(kind, existing.id);
-    _store.deleteLabel(kind, existing.id);
-    return 'Deleted ${kind.sigil}${existing.name}.'
-        '${uses == 0 ? '' : ' It was on ${_entries(uses)}; '
-                  'the entries keep their times.'}';
-  }
-
-  static String _entries(int count) =>
-      count == 1 ? '1 entry' : '$count entries';
 
   /// "@work #focus", or empty when a session carries no labels.
   static String _marks(TimeSession session) =>
