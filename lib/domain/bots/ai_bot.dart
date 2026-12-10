@@ -232,13 +232,23 @@ class AiAgentBot extends BotEngine {
       '- "bot" is exactly "time", "finance" or "todo". Every "command" '
           'starts with / and follows that bot\'s help above exactly, '
           'including argument order. Never emit /clear.',
+      '- Emit each command at most once, under exactly one bot: never '
+          'repeat a command, and never send the same action to several '
+          'bots. /undo undoes the last delete, edit or stop whichever '
+          'bot recorded it (one shared undo), so emit it once, for '
+          'that entry\'s bot — for "undo that delete" the whole plan '
+          'is that single step.',
       '- Amounts are plain numbers without a currency symbol or commas '
           '(250, 12.50). Days are today, yesterday or YYYY-MM-DD; a range '
           'is YYYY-MM-DD..YYYY-MM-DD.',
       '- Never invent an id, amount or date the user did not give. For '
           '/edit, /rm, /done, /undone, /again without an id in the '
           'message, emit that bot\'s /list instead and ask which entry '
-          'in "reply".',
+          'in "reply". When the message DOES name an id ("session 1", '
+          '"task 2", "entry 2"), act on it directly — do not /list '
+          'first. Likewise, only emit /list or /summary when the user '
+          'asked to see entries or totals, or an id is missing: never '
+          'as a preamble to a command that already has what it needs.',
       '- One @category per entry, any number of #tags. Reuse the existing '
           'label names above when the user means them.',
       '- Commands run in order, so "add X and mark it done" may need two. '
@@ -248,7 +258,9 @@ class AiAgentBot extends BotEngine {
           'sentences. If it is unclear, commands is empty and "reply" '
           'asks one short clarifying question.',
       '- "reply" is optional when the commands say it all; when present '
-          'it is a brief confirmation, never a made-up result.',
+          'it is a brief confirmation written as though the commands '
+          'have already run (past tense — "Recorded…", never "I\'ll '
+          'record…"), and never a made-up result.',
       if (config.extraInstruction.trim().isNotEmpty) ...[
         '',
         'The user\'s own standing instruction: '
@@ -270,6 +282,13 @@ class AiAgentBot extends BotEngine {
       if (steps.length >= maxCommands) return;
       final text = command.trim();
       if (!text.startsWith('/')) return;
+      // One shared, one-level undo: a second /undo in the same plan
+      // (models hedge by sending it to every bot) can only answer
+      // "nothing to undo" after the first one already ran. The
+      // prompt says so; this keeps the chat honest when it doesn't.
+      if (text == '/undo' && steps.any((s) => s.command == '/undo')) {
+        return;
+      }
       final bot = _botNamed(botName) ?? _botForCommand(text);
       if (bot == null) return;
       steps.add((bot: bot, command: text));

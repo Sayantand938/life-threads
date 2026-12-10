@@ -96,7 +96,9 @@ Last updated: 2026-12-10
   code fence is unwrapped, command lines in plain text are still rescued (the bot
   is inferred only when the command name belongs to a single bot — `/list`, `/edit`,
   `/rm` and `/undo` are never guessed at), and at most ten commands run per
-  message. The run is shown before it happens (`AI → /expense …`), then the
+  message. The prompt also pins the behaviours the live runs exposed: act
+  directly on a named id (no preamble `/list`), emit each command once under
+  one bot (`/undo` is one shared action), and write `reply` as already done. The run is shown before it happens (`AI → /expense …`), then the
   destination bot's own replies, then the model's closing words. `/help` in the
   AI thread is answered locally and costs no call.
 - **Settings → AI Agent holds the whole configuration**: an enable switch, provider

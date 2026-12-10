@@ -203,6 +203,28 @@ void main() {
       },
     );
 
+    test(
+      'the prompt forbids preamble lists, duplicates and promises',
+      () async {
+        final store = _enabledStore();
+        final fake = _FakeAiClient(_plan(const [], 'ok'));
+
+        await _agent(store, fake).handleAsync('anything', now: now);
+
+        // live-run findings: a named id needs no /list first, /undo is
+        // one shared action (emit once), and the reply is shown after
+        // the commands ran, so it must not promise in future tense
+        expect(fake.system, contains('act on it directly'));
+        expect(fake.system, contains('do not /list first'));
+        expect(fake.system, contains('at most once'));
+        expect(fake.system, contains('already run'));
+        // and the safety rules the new ones sit beside are still there
+        expect(fake.system, contains('Never invent an id'));
+        expect(fake.system, contains('Never emit /clear'));
+        expect(fake.system, contains('ONLY one JSON object'));
+      },
+    );
+
     test('a fenced JSON answer is unwrapped', () async {
       final store = _enabledStore();
       final fake = _FakeAiClient(
@@ -310,6 +332,38 @@ void main() {
 
       expect(replies.single.text, contains('Settings → AI Agent'));
       expect(fake.system, isNull);
+    });
+
+    test('repeated /undo steps in one plan run only once', () async {
+      final store = _enabledStore();
+      store.finance.add(TransactionKind.expense, 1000, 'tea', now);
+      FinanceBot(store).handle('/rm 1', now: now);
+      expect(store.finance.find(1), isNull);
+
+      // a hedging model sends /undo to every bot; undo is one shared
+      // one-level action, so repeats can only say "nothing to undo"
+      final fake = _FakeAiClient(
+        _plan([
+          {'bot': 'finance', 'command': '/undo'},
+          {'bot': 'time', 'command': '/undo'},
+          {'bot': 'todo', 'command': '/undo'},
+        ]),
+      );
+
+      final replies = await _agent(
+        store,
+        fake,
+      ).handleAsync('undo that delete', now: now);
+
+      expect(replies.first.text, 'AI → /undo');
+      expect(
+        replies.map((r) => r.text),
+        isNot(contains(contains('Nothing to undo'))),
+      );
+      expect(
+        store.finance.between(today, tomorrow).any((t) => t.label == 'tea'),
+        isTrue,
+      );
     });
 
     test('/help in the AI thread answers locally, with no call', () async {
