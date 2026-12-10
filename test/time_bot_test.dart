@@ -10,7 +10,7 @@ void main() {
   late TimeBot bot;
 
   setUp(() {
-    store = SessionStore.memory();
+    store = SqliteSessionStore.memory();
     bot = TimeBot(store);
   });
 
@@ -570,21 +570,18 @@ void main() {
 
   test('replies carry icons, not glyphs in the text', () {
     final started = bot.handle('/start deep work', now: at(6, 9, 0)).single;
-    expect(started.icon, AppConfig.startIcon);
+    expect(started.icon, ReplyIcon.start);
     expect(started.text, startsWith('Started "deep work"'));
 
     expect(
       bot.handle('/status', now: at(6, 9, 30)).single.icon,
-      AppConfig.statusIcon,
+      ReplyIcon.status,
     );
-    expect(
-      bot.handle('/stop', now: at(6, 10, 0)).single.icon,
-      AppConfig.stopIcon,
-    );
+    expect(bot.handle('/stop', now: at(6, 10, 0)).single.icon, ReplyIcon.stop);
 
     bot.handle('/start scratch', now: at(6, 11, 0));
     final cancelled = bot.handle('/cancel', now: at(6, 11, 5)).single;
-    expect(cancelled.icon, AppConfig.discardIcon);
+    expect(cancelled.icon, ReplyIcon.discard);
 
     // no emoji left anywhere in the copy
     final emoji = RegExp(

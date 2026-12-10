@@ -10,7 +10,7 @@ void main() {
   late TimeBot labels;
 
   setUp(() {
-    store = SessionStore.memory();
+    store = SqliteSessionStore.memory();
     bot = TodoBot(store);
     labels = TimeBot(store);
   });

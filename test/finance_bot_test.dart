@@ -10,7 +10,7 @@ void main() {
   late TimeBot labels;
 
   setUp(() {
-    store = SessionStore.memory();
+    store = SqliteSessionStore.memory();
     bot = FinanceBot(store);
     // the label registry is shared, and /tag and /category belong to the time bot
     labels = TimeBot(store);
@@ -233,6 +233,17 @@ void main() {
       say('/summary year', at(6, 18, 0)),
       contains('Usage: /summary [week|month]'),
     );
+  });
+
+  test('/summary counts an entry made at this very instant', () {
+    // regression (live NVIDIA run): with the clock frozen, entries and
+    // the summary share `now`, and an exclusive end at now dropped them
+    say('/expense 25 coffee', at(6, 18, 0));
+
+    final reply = bot.handle('/summary month', now: at(6, 18, 0)).single;
+    expect(reply.text, isNot(contains('Nothing recorded')));
+    expect(reply.list!.cards.single.title, '—');
+    expect(reply.list!.cards.single.figure, '-₹25.00');
   });
 
   test('/summary with nothing recorded says so', () {

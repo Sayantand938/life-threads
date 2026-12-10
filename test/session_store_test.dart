@@ -15,12 +15,12 @@ void main() {
   });
 
   test('sessions survive a restart', () {
-    final first = SessionStore.file(path);
+    final first = SqliteSessionStore.file(path);
     final started = first.start('deep work', DateTime(2026, 12, 6, 9, 30));
     first.stop(started.id!, DateTime(2026, 12, 6, 10, 45));
     first.close();
 
-    final second = SessionStore.file(path);
+    final second = SqliteSessionStore.file(path);
     addTearDown(second.close);
     final last = second.lastFinished()!;
     expect(last.label, 'deep work');
@@ -29,14 +29,14 @@ void main() {
   });
 
   test('a running session is remembered too', () {
-    final first = SessionStore.memory();
+    final first = SqliteSessionStore.memory();
     first.start('email', DateTime(2026, 12, 6, 11, 0));
     expect(first.running()!.label, 'email');
     expect(first.running()!.isRunning, isTrue);
   });
 
   test('the database itself refuses a second running session', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     store.start('one', DateTime(2026, 12, 6, 9, 0));
     expect(
       () => store.start('two', DateTime(2026, 12, 6, 9, 5)),
@@ -45,7 +45,7 @@ void main() {
   });
 
   test('delete drops the row', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     final session = store.start('scratch', DateTime(2026, 12, 6, 9, 0));
     store.delete(session.id!);
     expect(store.running(), isNull);
@@ -53,7 +53,7 @@ void main() {
   });
 
   test('find reads one entry back by id, tags included', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     addTearDown(store.close);
     final tag = store.addLabel(Taxonomy.tag, 'focus');
     final category = store.addLabel(Taxonomy.category, 'work');
@@ -76,7 +76,7 @@ void main() {
   });
 
   test('relabel replaces the label and the marks, keeping the times', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     addTearDown(store.close);
     final old = store.addLabel(Taxonomy.tag, 'old');
     final focus = store.addLabel(Taxonomy.tag, 'focus');
@@ -112,7 +112,7 @@ void main() {
   });
 
   test('relabel is all or nothing', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     addTearDown(store.close);
     final focus = store.addLabel(Taxonomy.tag, 'focus');
     final session = store.start(
@@ -131,7 +131,7 @@ void main() {
   });
 
   test('retime moves a time and never clears an end', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     addTearDown(store.close);
     final session = store.start('deep work', DateTime(2026, 12, 6, 9, 0));
     store.stop(session.id!, DateTime(2026, 12, 6, 10, 0));
@@ -149,7 +149,7 @@ void main() {
   });
 
   test('an entry whose labels fail to save leaves nothing behind', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     addTearDown(store.close);
     final when = DateTime(2026, 12, 6, 9, 0);
 
@@ -180,7 +180,7 @@ void main() {
   });
 
   test('overlap returns both days of a session that crosses midnight', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     final session = store.start('overnight', DateTime(2026, 12, 5, 23, 0));
     store.stop(session.id!, DateTime(2026, 12, 6, 1, 30));
 
@@ -206,7 +206,7 @@ void main() {
   });
 
   test('the chat is not in the database', () {
-    final store = SessionStore.file(path);
+    final store = SqliteSessionStore.file(path);
     store.start('deep work', DateTime(2026, 12, 6, 9, 0));
     store.close();
 
@@ -231,7 +231,7 @@ void main() {
   });
 
   test('tags and categories are stored, renamed and removed', () {
-    final store = SessionStore.memory();
+    final store = SqliteSessionStore.memory();
     final tag = store.addLabel(Taxonomy.tag, 'focus');
     final category = store.addLabel(Taxonomy.category, 'work');
     expect(store.labels(Taxonomy.tag).single.name, 'focus');
@@ -277,7 +277,7 @@ void main() {
       );
     old.close();
 
-    final store = SessionStore.file(path);
+    final store = SqliteSessionStore.file(path);
     addTearDown(store.close);
 
     final kept = store.lastFinished()!;

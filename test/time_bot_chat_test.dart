@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_threads/life_threads.dart';
-import 'package:life_threads/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Drives the bot through the real composer, the way a user does.
@@ -14,7 +13,9 @@ void main() {
   testWidgets('the time bot answers commands in the conversation', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(LifeThreadsApp(sessions: SessionStore.memory()));
+    await tester.pumpWidget(
+      LifeThreadsApp(sessions: SqliteSessionStore.memory()),
+    );
 
     await _say(tester, '/start deep work');
     expect(find.textContaining('Started "deep work"'), findsOneWidget);
@@ -23,7 +24,8 @@ void main() {
     expect(find.textContaining('so far'), findsOneWidget);
 
     await _say(tester, '/list');
-    expect(find.textContaining('(running)'), findsOneWidget);
+    // drawn as a status pill in the entry's meta row, not glued to its title
+    expect(find.text('running'), findsOneWidget);
 
     await _say(tester, '/stop');
     expect(find.textContaining('Stopped "deep work"'), findsOneWidget);
@@ -37,7 +39,9 @@ void main() {
   testWidgets('/clear empties the conversation, /cls does the same', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(LifeThreadsApp(sessions: SessionStore.memory()));
+    await tester.pumpWidget(
+      LifeThreadsApp(sessions: SqliteSessionStore.memory()),
+    );
 
     await _say(tester, '/start deep work');
     expect(find.textContaining('Started "deep work"'), findsOneWidget);
@@ -55,7 +59,9 @@ void main() {
   testWidgets('the finance bot does not swallow commands the composer sends', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(LifeThreadsApp(sessions: SessionStore.memory()));
+    await tester.pumpWidget(
+      LifeThreadsApp(sessions: SqliteSessionStore.memory()),
+    );
     await tester.tap(find.text('Finance Tracker Bot'));
     await tester.pump();
 

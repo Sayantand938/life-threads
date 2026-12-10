@@ -1,9 +1,10 @@
 # STATUS
 
 **Life Threads** — a desktop/mobile chat app where each sidebar entry is a bot that
-answers slash commands. Three bots are live: Time Tracker, Finance Tracker, Todo List.
+answers slash commands. Four bots are live: Time Tracker, Finance Tracker, Todo List
+and the AI Agent, which turns plain words into the other three bots' commands.
 
-Last updated: 2026-12-06
+Last updated: 2026-12-10
 
 ## What works
 
@@ -12,6 +13,8 @@ Last updated: 2026-12-06
 | Time Tracker Bot | `/start <label> [#tag] [@category]`, `/stop`, `/status`, `/cancel`, `/again <id>`, `/list [day\|from..to] [filters]`, `/edit <id> <label>` / `/edit <id> start\|end HH:MM [+1]`, `/rm <id>`, `/undo`, `/tag <list\|add\|rename\|delete>`, `/category <…>`, `/help` |
 | Finance Tracker Bot | `/income <amount> <label> [@category] [#tag…]`, `/expense <amount> <label> [@category] [#tag…]`, `/list [day\|from..to] [filters]`, `/summary [week\|month]`, `/edit <id> [income\|expense] <amount> <label> […]`, `/rm <id>`, `/undo`, `/help` |
 | Todo List Bot | `/add <task> [@category] [#tag…]`, `/list [open\|done\|all] [filters]`, `/edit <id> <task> […]`, `/done <id>`, `/undone <id>`, `/rm <id>`, `/undo`, `/help` |
+| AI Agent Bot | plain words (no slash needed) → the other bots' commands, run and shown; `/help` answered locally |
+| Any thread | `@ai <plain words>` — the same translation, replies land in this thread |
 | Any thread | `/clear`, `/cls` — empties the conversation |
 
 - **One session at a time.** `/start` while a session runs is refused and points at
@@ -85,8 +88,51 @@ Last updated: 2026-12-06
   the JSON. Money with no category is its own `—` row rather than hidden.
 - **`/list` for todos** shows the open items as `#id` + task, so `/done 2` has an id to
   use; `done` and `all` widen the scope.
+- **The AI Agent turns plain words into commands.** In its own thread any non-slash
+  message goes to the configured model; in every other thread the same works by
+  starting with `@ai`. The system prompt is built from the three bots' own `/help`
+  text, the label registry as it stands and what timer is running, and the model
+  must answer with a JSON plan (`{"commands":[{"bot","command"}], "reply"}`): a
+  code fence is unwrapped, command lines in plain text are still rescued (the bot
+  is inferred only when the command name belongs to a single bot — `/list`, `/edit`,
+  `/rm` and `/undo` are never guessed at), and at most ten commands run per
+  message. The run is shown before it happens (`AI → /expense …`), then the
+  destination bot's own replies, then the model's closing words. `/help` in the
+  AI thread is answered locally and costs no call.
+- **Settings → AI Agent holds the whole configuration**: an enable switch, provider
+  presets (OpenAI, OpenRouter, Groq, DeepSeek, Ollama, LM Studio, NVIDIA's hosted
+  NIM catalog at `integrate.api.nvidia.com` with its Nemotron Super VL model, and
+  a local NVIDIA NIM on port 8000 — a preset only fills the fields; the local ones
+  leave the model alone), base URL, model, an obscured API key with show/hide,
+  temperature, timeout in seconds and a standing extra instruction appended to the
+  prompt. Everything saves to the settings table under `ai_*` keys as it changes,
+  and Test connection checks the endpoint with `GET /models`. A loopback or
+  `.local` endpoint needs no key. The key is device-local: backup exports leave
+  every `ai_` row out, so a shared backup file never carries it.
+- **The wire is OpenAI-compatible chat completions over `dart:io`** — no HTTP
+  package. One provider quirk rides along: NVIDIA's Nemotron Super VL preset
+  model sends `chat_template_kwargs: {enable_thinking: false}` (as NVIDIA's own
+  example does) so its reasoning trace cannot eat the token budget before the
+  JSON plan. Requests go out as explicit UTF-8 bytes with a Content-Length: the
+  string form of `HttpClientRequest.write` encodes latin1 and throws on the
+  first em dash in the system prompt (with the payload in the error's text), and
+  a chunked upload can be answered before it finishes. Failures reach the user as
+  one sentence — a provider's own error wording where there is one — and never
+  as a raw exception, whose printed form can carry the request it was holding.
 - **Sessions persist** in SQLite; chat messages do not, by design. Nothing anyone types
   is written to disk. `/clear` therefore loses nothing but the visible conversation.
+- **Headless CLI (`bin/life_threads.dart`, plain Dart — no Flutter)**: one-shot
+  messages or a stdin loop against the same store and engines
+  (`--bot ai|time|finance|todo`, `@ai` routing included), plus the GUI-only
+  surfaces as flags: `--settings` shows the AI Agent config with the key
+  masked, `--set key=value` edits it (enabled, base-url, model, api-key,
+  temperature, timeout, extra-instruction), and `--backup-export`/
+  `--backup-import` write/read the same backup JSON (the `ai_*` rows never
+  travel, in either mode). The database defaults to the GUI's `sessions.db`
+  (XDG/Library/AppData by hand, so no path_provider), `--db`/`LIFE_THREADS_DB`
+  overrides it, and `NVIDIA_API_KEY` overrides the key saved in Settings for
+  scripts/CI. That is why the domain spells its own `VoidCallback` and
+  `SqliteSessionStore` only opens paths it is given.
 - **Midnight-spanning sessions** are stored as one row with absolute start/end. `/list`
   clips each row to the day and marks it `~`, so a 23:00→01:30 session counts 1h on
   both days and the totals add up. `/stop` reports the whole span plus the split.
@@ -152,15 +198,23 @@ Last updated: 2026-12-06
 
 ### Settings, themes and backup
 
-- **Five themes** — Paper, Slate, Sage, Ink and Midnight, the last two dark. A
+- **Ten themes, five families** — Paper/Ink, Slate/Midnight, Sage/Grove, Rose/Berry
+  and Sky/Ocean, each family a light variant and its dark counterpart. A
   `ThemePreset` names its tokens exactly as the design does — page, sidebar, surface,
   hover, active, line, text, muted, faint, accent, accent-hover, accent-soft, on-accent
   — and `Palette` (a `ThemeExtension`) exposes them plus the few derived tones the
   message bubbles need. Widgets read `Palette.of(context)`, so nothing mixes a colour
   by hand. Choosing one repaints every window at the same moment.
+- **Appearance mode: System, Light or Dark.** The choice is a `ThemeChoice` — a
+  family plus a `ThemeMode` — handed to `MaterialApp` as its light and dark themes,
+  so System follows the OS (live, mid-session) within the family. The mode picker
+  flips within the family (Dark under Sage paints Grove); picking a theme row pins
+  the mode to that row's brightness.
 - **The choice is remembered** in the `settings` table of the same SQLite file, under
-  the key `theme`. An unknown or missing value falls back to Paper, so an old or
-  hand-edited row cannot leave the app unthemed.
+  the keys `theme` and `theme_mode`. An unknown or missing preset falls back to
+  Paper, so an old or hand-edited row cannot leave the app unthemed; a stored preset
+  with no stored mode (every install before modes existed) pins that preset's own
+  brightness, and nothing stored at all defaults to System within Paper.
 - **Backup is one JSON file.** `SessionStore.backup()` dumps every table the app owns —
   ids included — as `{app, version, exportedAt, tables}`; `restore()` replaces them all
   inside one transaction. A restore is a copy, not a merge: labels, entries and the
@@ -171,7 +225,7 @@ Last updated: 2026-12-06
   second running session) rolls the whole import back and the old data stays. A payload
   whose `version` is newer than this app's is refused outright: a partial restore of
   columns this build has never seen is worse than none.
-- **An entry and its labels are written in one transaction** (`lib/data/atomic.dart`),
+- **An entry and its labels are written in one transaction** (`lib/application/data/atomic.dart`),
   so a refused tag id leaves no entry behind rather than a row that lost some of its
   labels. Same helper for sessions, transactions and todos.
 - **A database that will not open says so.** `main.dart` catches the failure and paints
@@ -187,12 +241,17 @@ Flutter 3.50 / Dart 3.14 · `material_ui` · `google_fonts` (JetBrains Mono) ·
 `sqlite3` 3.9 (sync bindings, SQLite bundled through build hooks) · `path_provider` ·
 `file_selector` (backup save/open dialogs).
 
+Debug builds additionally install the Marionette binding under `kDebugMode`
+(`marionette_flutter` 0.7.0, pinned to the MCP server version in use), so the
+running app can be driven over the VM service; release builds take the plain
+binding and never hear of it.
+
 No storage or state-management package: engines are plain Dart objects held by
 `ChatThread`, which `ChatScreen` builds once in `initState`.
 
 ## Bot scaffold
 
-Every bot subclasses `BotEngine` (`lib/bots/bot_engine.dart`), which owns command
+Every bot subclasses `BotEngine` (`lib/domain/bots/bot_engine.dart`), which owns command
 parsing, dispatch, `/help`, the suggestions and the fallbacks. A bot only declares:
 
 - `title` — the `/help` header
@@ -215,10 +274,10 @@ parity test over all three real bots: every advertised command has a handler, ev
 handler has a command, and `/help` documents both.
 
 **To add a bot:** subclass `BotEngine`, add a `BotKind`, an `AppConfig.bots` entry, and
-one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
-(`lib/bots/args.dart`): `wordsOf`, `parseMarks`, `resolveMarks`, `filtersOf`,
+one line in `lib/domain/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
+(`lib/domain/bots/parsing/`): `wordsOf`, `parseMarks`, `resolveMarks`, `filtersOf`,
 `matchesMarks`, `parseDay`, `parseAmount`. Shared formatting lives in `BotText`
-(`lib/bots/bot_text.dart`): clock/day/duration/money and marks.
+(`lib/core/formatting/bot_text.dart`): clock/day/duration/money and marks.
 
 ## Layout
 
@@ -226,45 +285,50 @@ one line in `lib/bots/bot_registry.dart`. Shared parsing lives in `BotArgs`
 |---|---|
 | `lib/main.dart` | opens the session store, holds the chosen theme, hands both to the app; paints the failure screen when the store will not open |
 | `lib/life_threads.dart` | barrel — entry points and tests import only this |
-| `lib/config/app_config.dart` | every theme-independent literal: copy, bots (`BotKind`), spacing, shapes, icons, currency, settings copy |
-| `lib/theme/palette.dart` | the five `ThemePreset`s and the `Palette` extension every widget reads its colours from |
-| `lib/theme/app_theme.dart` | `ThemeData` from a preset: fonts, colour scheme, scrollbars, the palette extension |
-| `lib/models/bot.dart` | bot identity + `kind`, no behaviour |
-| `lib/models/chat_message.dart` | one bubble: text, side (`fromMe`), optional `icon` |
-| `lib/models/chat_thread.dart` | one conversation: bot, optional engine, `say()` and the clear commands |
-| `lib/models/time_session.dart` | `{id, label, start, end, category, tags}` |
-| `lib/models/transaction.dart` | `TransactionKind` and `{id, kind, amount, label, at, category, tags}` |
-| `lib/models/todo.dart` | `{id, text, createdAt, doneAt, category, tags}` |
-| `lib/models/taxonomy.dart` | `Taxonomy.tag` / `.category` and the `Label` they share |
-| `lib/models/reply_card.dart` | `ReplyCard` (title, figure, muted meta) and the `ReplyList` a bot sends |
-| `lib/bots/bot_engine.dart` | scaffold: `BotCommand`, `BotReply`, `BotHandler`, dispatch, help, `suggest`, conversation commands |
-| `lib/bots/args.dart` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and range, amount |
-| `lib/bots/bot_text.dart` | clock/day/duration/money formatting and the `@category #tag` marks |
-| `lib/bots/bot_registry.dart` | sidebar `BotKind` → engine, the one wiring point |
-| `lib/bots/time_bot.dart` | Time Tracker commands, midnight notes |
-| `lib/bots/label_admin.dart` | `/tag` and `/category`: the registry admin all three bots share |
-| `lib/bots/finance_bot.dart` | income/expense entries and the day ledger |
-| `lib/bots/todo_bot.dart` | add/list/done/rm over the todo table |
-| `lib/data/session_store.dart` | SQLite: schema, migrations, sessions, the label registry, settings, the backup/restore pair |
-| `lib/data/finance_store.dart` | `transactions` + `transaction_tags` |
-| `lib/data/todo_store.dart` | `todos` + `todo_tags` |
-| `lib/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
-| `lib/data/atomic.dart` | the one-transaction helper the three stores write entries through |
-| `lib/data/undo.dart` | the last destructive action in memory, for `/undo` |
-| `lib/data/mark_links.dart` | the tag-link writes and the hydration reads the three stores share |
-| `lib/screens/chat_screen.dart` | sidebar or drawer / panel wiring, the `/` shortcut, picking a suggestion, sending, opening settings |
-| `lib/screens/settings_screen.dart` | the theme picker and the export/import buttons |
-| `lib/widgets/chat_panel.dart` | floating header, menu and settings buttons, backdrop fades, message list, suggestion overlay, composer |
-| `lib/widgets/composer_column.dart` | the gutter, max width and centring the messages and the composer share |
-| `lib/widgets/command_palette.dart` | the suggestion rows |
-| `lib/widgets/message_bubble.dart` | mine is a tailed bubble; a bot's is a card with its icon in a chip, both vertically centred |
-| `lib/widgets/reply_list_view.dart` | draws a `ReplyList`: two-line cards on a tinted plate, total under a rule |
-| `lib/widgets/message_composer.dart` | the field and send button (owns the focus node), vertically centred |
-| `lib/widgets/thread_sidebar.dart` | brand row, section label, bot rows; docked wide, in the drawer narrow |
-| `lib/widgets/glass_surface.dart` | the blurred, hairlined, shadowed plate the floating chrome sits on |
-| `lib/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
+| `lib/core/config/app_config.dart` | every theme-independent literal: copy, bots (`BotKind`), spacing, shapes, icons, currency, settings copy |
+| `lib/application/theme/palette.dart` | the ten `ThemePreset`s (in `theme_preset.dart`, with `ThemeChoice`) and the `Palette` extension every widget reads its colours from |
+| `lib/application/theme/app_theme.dart` | `ThemeData` from a preset: fonts, colour scheme, scrollbars, the palette extension |
+| `lib/domain/entities/bot.dart` | bot identity + `kind`, no behaviour |
+| `lib/domain/entities/chat_message.dart` | one bubble: text, side (`fromMe`), optional `icon` |
+| `lib/domain/conversation/chat_thread.dart` | one conversation: bot, optional engine, `say()` and the clear commands |
+| `lib/domain/entities/time_session.dart` | `{id, label, start, end, category, tags}` |
+| `lib/domain/entities/transaction.dart` | `TransactionKind` and `{id, kind, amount, label, at, category, tags}` |
+| `lib/domain/entities/todo.dart` | `{id, text, createdAt, doneAt, category, tags}` |
+| `lib/domain/entities/taxonomy.dart` | `Taxonomy.tag` / `.category` and the `Label` they share |
+| `lib/domain/entities/reply_card.dart` | `ReplyCard` (title, figure, muted meta) and the `ReplyList` a bot sends |
+| `lib/domain/bots/bot_engine.dart` | scaffold: `BotCommand`, `BotReply`, `BotHandler`, dispatch, help, `suggest`, conversation commands |
+| `lib/domain/bots/parsing/` | argument parsing both bots share: words, marks, label resolution, `/list` filters, day and range, amount |
+| `lib/core/formatting/bot_text.dart` | clock/day/duration/money formatting and the `@category #tag` marks |
+| `lib/domain/bots/bot_registry.dart` | sidebar `BotKind` → engine, the one wiring point |
+| `lib/domain/bots/time_bot.dart` | Time Tracker commands, midnight notes |
+| `lib/domain/bots/label_admin.dart` | `/tag` and `/category`: the registry admin all three bots share |
+| `lib/domain/bots/finance_bot.dart` | income/expense entries and the day ledger |
+| `lib/domain/bots/todo_bot.dart` | add/list/done/rm over the todo table |
+| `lib/domain/bots/ai_bot.dart` | the AI Agent: plain words → JSON plan → the three bots run it (`@ai` stripping lives here too) |
+| `lib/domain/entities/ai_config.dart` | endpoint/key/model/temperature/timeout, the `ai_*` settings keys, what "usable" means |
+| `lib/domain/services/ai_client.dart` | the endpoint contract the agent talks over (`complete`, `listModels`, `AiException`) |
+| `lib/application/data/openai_compatible_client.dart` | the OpenAI-compatible `dart:io` client behind that contract |
+| `lib/application/widgets/settings_ai_section.dart` | Settings → AI Agent: presets, fields, connection test |
+| `lib/application/data/sqlite_session_store.dart` | SQLite: schema, migrations, sessions, the label registry, settings, the backup/restore pair |
+| `lib/application/data/sqlite_finance_store.dart` | `transactions` + `transaction_tags` |
+| `lib/application/data/sqlite_todo_store.dart` | `todos` + `todo_tags` |
+| `lib/application/data/backup_file.dart` | save/open dialogs for a backup, and the no-dialog fallback |
+| `lib/application/data/atomic.dart` | the one-transaction helper the three stores write entries through |
+| `lib/domain/services/undo.dart` | the last destructive action in memory, for `/undo` |
+| `lib/application/data/mark_links.dart` | the tag-link writes and the hydration reads the three stores share |
+| `lib/application/screens/chat_screen.dart` | sidebar or drawer / panel wiring, the `/` shortcut, picking a suggestion, sending, opening settings |
+| `lib/application/screens/settings_screen.dart` | the theme picker and the export/import buttons |
+| `lib/application/widgets/chat_panel.dart` | floating header, menu and settings buttons, backdrop fades, message list, suggestion overlay, composer |
+| `lib/application/widgets/composer_column.dart` | the gutter, max width and centring the messages and the composer share |
+| `lib/application/widgets/command_palette.dart` | the suggestion rows |
+| `lib/application/widgets/message_bubble.dart` | mine is a tailed bubble; a bot's is a card with its icon in a chip, both vertically centred |
+| `lib/application/widgets/reply_list_view.dart` | draws a `ReplyList`: one sheet of flat rows under inset hairlines, the total in a tinted footer band |
+| `lib/application/widgets/message_composer.dart` | the field and send button (owns the focus node), vertically centred |
+| `lib/application/widgets/thread_sidebar.dart` | brand row, section label, bot rows; docked wide, in the drawer narrow |
+| `lib/application/widgets/glass_surface.dart` | the blurred, hairlined, shadowed plate the floating chrome sits on |
+| `lib/application/widgets/bot_avatar.dart`, `empty_thread_state.dart` | small presentation pieces |
 | `mockups/` | the design the UI follows — static HTML + CSS, not shipped |
-| `test/*` | 124 tests across 11 files |
+| `test/*` | 153 tests across 13 files |
 
 Test files: `time_bot_test.dart` (commands, labels, filters, ranges, midnight split,
 `/again`, edit/rm, undo, icons), `finance_bot_test.dart` (amounts, labels, day ledger,
@@ -272,10 +336,14 @@ ranges, `/summary`, filters, edit/rm, undo), `todo_bot_test.dart`
 (add/list/edit/done/undone/rm, undo, scopes, filters), `bot_engine_test.dart` (scaffold,
 suggestions, parity, `BotText`, `ChatThread.say` and `/clear`), `session_store_test.dart`
 (persistence, trigger, migration, labels across tables, chat-not-stored),
-`settings_test.dart` (the five themes, the persisted choice, backup round trips and
+`settings_test.dart` (the ten themes and their families, the modes, the persisted choice, backup round trips and
 refusals, the settings screen), `composer_shortcut_test.dart` (shortcut, palette),
 `time_bot_chat_test.dart` and `widget_test.dart` (the UI paths), and
-`mark_links_test.dart` (the SQL the data layer builds from a table and column name).
+`mark_links_test.dart` (the SQL the data layer builds from a table and column name),
+`ai_bot_test.dart` (translation plans, `@ai` routing, config persistence, the key
+staying out of backups, the settings fields) and `ai_client_test.dart` (the wire
+shape against a loopback server: auth header, Content-Length, UTF-8 bytes,
+provider error wording).
 
 ## Database
 
@@ -328,13 +396,15 @@ create table todo_tags (
 );
 
 create table settings (
-  key   text primary key,      -- 'theme' so far
+  key   text primary key,      -- 'theme', 'theme_mode', 'ai_*' (excluded from backups)
   value text not null
 );
 ```
 
 `settings` is created on every open like the money and todo tables, so it needs no
-schema version. A backup is those eight tables plus `settings` as JSON, ids and all; a
+schema version. A backup is those eight tables plus `settings` as JSON, ids and all
+(minus the `ai_*` settings rows — the AI endpoint and key are this device's own);
+a
 restore deletes them in reverse dependency order and inserts them in
 `SessionStore.backupTables` order, so a foreign key always has its row.
 
@@ -346,12 +416,16 @@ the cascades real. Column names are `snake_case`, Dart stays `camelCase`.
 
 ```bash
 flutter analyze               # clean
-flutter test                  # 122/122 pass
+flutter test                  # 153/153 pass
 flutter build linux --debug   # builds with file_selector; libsqlite3.so ships in the bundle
 ```
 
-The build was re-run after the redesign and passes; the app window itself was still not
-launched.
+The build passes, and the app window has been driven end-to-end with Marionette
+(Dart MCP alongside for analysis and runtime errors): Settings → AI Agent pointed
+at a local stub endpoint, a plain-words expense recorded through the AI thread,
+an `@ai` todo added from the Todo thread, and the configuration still there after
+a hot restart — all against an isolated database, so no real data was touched.
+That drive is also what caught the latin1 request-encoding failure above.
 
 The tree is clean and every feature above is committed on `main`: `bc980d7` is the
 scaffold, and the nine commits after it add the three bots over one SQLite file, CI,
@@ -360,9 +434,13 @@ refactor. The map an agent needs before its first grep is `AGENTS.md`, not this 
 
 ## Not verified
 
-- The GUI was not launched — no scripted end-to-end run of the app window, only widget
-  tests and the build. Restarting the app after `/start` should restore the running
-  session; verified at the `SessionStore` level, not through the UI.
+- The GUI was driven with Marionette against a local OpenAI-compatible stub
+  endpoint, not a real provider: no live OpenAI or NVIDIA NIM call has been made
+  from this machine, so provider-side quirks (model naming, content-part shapes)
+  rest on the client tests against a loopback server speaking the same shape.
+  Restarting the app after `/start` should restore the running session; verified
+  at the `SessionStore` level, not through the UI (the AI settings were checked
+  across a hot restart, which is not a process restart).
 - The send button's vertical centring was changed by inspection (the composer row is
   centred rather than bottom-aligned); no screenshot or golden test confirms it.
 - Android and Windows builds were not run (`sqlite3` bundles SQLite via build hooks;

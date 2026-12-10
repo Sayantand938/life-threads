@@ -1,12 +1,13 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_threads/life_threads.dart';
-import 'package:life_threads/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// The composer's focus node, after pumping a fresh app.
 Future<FocusNode> pumpApp(WidgetTester tester) async {
-  await tester.pumpWidget(LifeThreadsApp(sessions: SessionStore.memory()));
+  await tester.pumpWidget(
+    LifeThreadsApp(sessions: SqliteSessionStore.memory()),
+  );
   await tester.pump();
   return tester.widget<MessageComposer>(find.byType(MessageComposer)).focusNode;
 }

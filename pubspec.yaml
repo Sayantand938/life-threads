@@ -3,6 +3,10 @@ description: "Life Threads — a simple chat interface."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
+# The headless CLI in bin/: `dart run bin/life_threads.dart ...`
+# (or, once activated, plain `life_threads ...`).
+executables:
+  life_threads: life_threads
 
 # The following defines the version and build number for your application.
 # A version number is three numbers separated by dots, like 1.2.43
@@ -41,7 +45,9 @@ dependencies:
   path_provider: ^2.1.6
   path: ^1.9.1
   file_selector: ^1.1.0
-
+  # Debug-only (kDebugMode in main.dart): lets the Marionette MCP drive
+  # this app over the VM service. Pinned to the MCP server's version.
+  marionette_flutter: 0.7.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -52,11 +58,6 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
-
-# For information on the generic Dart part of this file, see the
-# following page: https://dart.dev/tools/pub/pubspec
-
-# The following section is specific to Flutter packages.
 flutter:
 
   # The following line ensures that the Material Icons font is

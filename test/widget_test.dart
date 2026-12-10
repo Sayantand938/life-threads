@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:life_threads/life_threads.dart';
-import 'package:life_threads/main.dart';
 
 const _timeBot = 'Time Tracker Bot';
 const _financeBot = 'Finance Tracker Bot';
@@ -13,7 +12,7 @@ const _financeBot = 'Finance Tracker Bot';
 void main() {
   late SessionStore sessions;
 
-  setUp(() => sessions = SessionStore.memory());
+  setUp(() => sessions = SqliteSessionStore.memory());
 
   testWidgets('the sidebar lists one thread per bot', (
     WidgetTester tester,
@@ -21,7 +20,7 @@ void main() {
     await tester.pumpWidget(LifeThreadsApp(sessions: sessions));
 
     for (final index in [0, 1]) {
-      final bot = AppConfig.bots[index];
+      final bot = BotCatalog.bots[index];
       expect(
         find.descendant(
           of: find.byType(ThreadSidebar),
@@ -165,7 +164,7 @@ void main() {
     await tester.tap(finance);
     await tester.pumpAndSettle();
     expect(finance.hitTestable(), findsNothing);
-    expect(find.text(AppConfig.emptyHint(AppConfig.bots[1])), findsOneWidget);
+    expect(find.text(BotCatalog.emptyHint(BotCatalog.bots[1])), findsOneWidget);
 
     // Narrow gutters: the box gets the width, the chrome stays out of its way.
     final box = tester.getRect(
@@ -222,7 +221,7 @@ void main() {
                     'a task name long enough that it has to wrap inside the card '
                     'rather than pushing it wide',
                     figure: '0:46',
-                    meta: ['13:14-14:00'],
+                    meta: ['#7', '13:14-14:00'],
                     category: 'work',
                     tags: ['focus'],
                   ),
@@ -237,13 +236,14 @@ void main() {
     );
     await tester.pump();
 
-    // no overflow, and the total still renders under its rule
+    // no overflow, and the total still renders in its band
     expect(tester.takeException(), isNull);
     expect(find.text('0:46'), findsNWidgets(2)); // the entry and the total
     expect(find.text('Total'), findsOneWidget);
 
-    // the clock range is text and the labels are pills of their own
-    expect(find.text('13:14-14:00'), findsOneWidget);
+    // the id and the clock range are one muted meta line; the labels are
+    // pills of their own
+    expect(find.text('#7 · 13:14-14:00'), findsOneWidget);
     expect(find.text('@work'), findsOneWidget);
     expect(find.text('#focus'), findsOneWidget);
 

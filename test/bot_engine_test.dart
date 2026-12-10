@@ -85,8 +85,14 @@ void main() {
   });
 
   test('every bot answers every command it advertises', () {
-    final store = SessionStore.memory();
-    final bots = <BotEngine>[TimeBot(store), FinanceBot(store), TodoBot(store)];
+    final store = SqliteSessionStore.memory();
+    final bots = <BotEngine>[
+      TimeBot(store),
+      FinanceBot(store),
+      TodoBot(store),
+      // the AI Agent advertises only /help, so its parity is empty = empty
+      AiAgentBot(store),
+    ];
 
     for (final bot in bots) {
       final advertised = bot.commands

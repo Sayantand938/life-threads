@@ -3,12 +3,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:life_threads/life_threads.dart';
-import 'package:life_threads/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// A memory store carrying one of everything, for the backup round trips.
 SessionStore _populated() {
-  final store = SessionStore.memory();
+  final store = SqliteSessionStore.memory();
   final tag = store.addLabel(Taxonomy.tag, 'focus');
   final category = store.addLabel(Taxonomy.category, 'work');
   final session = store.start(
@@ -38,15 +37,55 @@ SessionStore _populated() {
 
 void main() {
   group('themes', () {
-    test('there are five, each with its own page and accent', () {
-      expect(ThemePreset.values, hasLength(5));
+    test('there are ten, each with its own page and accent', () {
+      expect(ThemePreset.values, hasLength(10));
       expect({
         for (final preset in ThemePreset.values) preset.page,
-      }, hasLength(5));
+      }, hasLength(10));
       expect({
         for (final preset in ThemePreset.values) preset.accent,
-      }, hasLength(5));
-      expect(ThemePreset.values.where((preset) => preset.dark), hasLength(2));
+      }, hasLength(10));
+      expect(ThemePreset.values.where((preset) => preset.dark), hasLength(5));
+      expect(ThemePreset.values.where((preset) => !preset.dark), hasLength(5));
+    });
+
+    test('the presets pair into five light/dark families', () {
+      expect(ThemePreset.displayOrder, hasLength(10));
+      expect(ThemePreset.displayOrder, containsAll(ThemePreset.values));
+      for (final preset in ThemePreset.values) {
+        expect(preset.counterpart.counterpart, preset);
+        expect(preset.variantFor(Brightness.light).dark, isFalse);
+        expect(preset.variantFor(Brightness.dark).dark, isTrue);
+        // both variants of a pair resolve to the same family either way
+        expect(
+          preset.counterpart.variantFor(Brightness.light),
+          preset.variantFor(Brightness.light),
+        );
+      }
+      expect(ThemePreset.paper.counterpart, ThemePreset.ink);
+      expect(ThemePreset.sage.counterpart, ThemePreset.grove);
+      expect(ThemePreset.sky.counterpart, ThemePreset.ocean);
+    });
+
+    test('a choice resolves by mode, and old installs keep their preset', () {
+      // nothing stored: follow the system within Paper
+      final fresh = ThemeChoice.restore(null, null);
+      expect(fresh.mode, ThemeMode.system);
+      expect(fresh.effectiveFor(Brightness.light), ThemePreset.paper);
+      expect(fresh.effectiveFor(Brightness.dark), ThemePreset.ink);
+
+      // stored before modes existed: the preset's own brightness is pinned
+      expect(ThemeChoice.restore('sage', null).mode, ThemeMode.light);
+      expect(ThemeChoice.restore('midnight', null).mode, ThemeMode.dark);
+      expect(ThemeChoice.restore('sepia', null).mode, ThemeMode.system);
+
+      // a stored mode flips within the family
+      final darkSage = ThemeChoice.restore('sage', 'dark');
+      expect(darkSage.effectiveFor(Brightness.light), ThemePreset.grove);
+      expect(darkSage.effectiveFor(Brightness.dark), ThemePreset.grove);
+      final systemRose = ThemeChoice.restore('rose', 'system');
+      expect(systemRose.effectiveFor(Brightness.light), ThemePreset.rose);
+      expect(systemRose.effectiveFor(Brightness.dark), ThemePreset.berry);
     });
 
     test('every preset builds a theme that carries its palette', () {
@@ -104,18 +143,27 @@ void main() {
     });
 
     test('a choice is remembered across a restart', () {
-      final first = SessionStore.file(path);
+      final first = SqliteSessionStore.file(path);
       expect(first.setting(SessionStore.themeKey), isNull);
       first.setSetting(SessionStore.themeKey, ThemePreset.midnight.name);
       first.setSetting(SessionStore.themeKey, ThemePreset.sage.name);
+      first.setSetting(SessionStore.themeModeKey, ThemeMode.dark.name);
       first.close();
 
-      final second = SessionStore.file(path);
+      final second = SqliteSessionStore.file(path);
       addTearDown(second.close);
       expect(second.setting(SessionStore.themeKey), 'sage');
       expect(
         ThemePreset.named(second.setting(SessionStore.themeKey)),
         ThemePreset.sage,
+      );
+      expect(second.setting(SessionStore.themeModeKey), 'dark');
+      expect(
+        ThemeChoice.restore(
+          second.setting(SessionStore.themeKey),
+          second.setting(SessionStore.themeModeKey),
+        ),
+        const ThemeChoice(preset: ThemePreset.sage, mode: ThemeMode.dark),
       );
     });
   });
@@ -124,7 +172,7 @@ void main() {
     test('a restore is a copy, ids and labels included', () {
       final source = _populated();
       final json = source.backup();
-      final restored = SessionStore.memory();
+      final restored = SqliteSessionStore.memory();
       final counts = restored.restore(json);
 
       expect(counts['sessions'], 1);
@@ -164,7 +212,7 @@ void main() {
 
     test('a restore replaces what was there instead of adding to it', () {
       final json = _populated().backup();
-      final target = SessionStore.memory();
+      final target = SqliteSessionStore.memory();
       target.todos.add('something older', DateTime(2026, 1, 1));
       target.start('an older session', DateTime(2026, 1, 1, 9));
 
@@ -183,7 +231,7 @@ void main() {
     });
 
     test('a payload that is not ours is refused and changes nothing', () {
-      final store = SessionStore.memory();
+      final store = SqliteSessionStore.memory();
       store.todos.add('keep me', DateTime(2026, 12, 6));
 
       expect(() => store.restore('not json at all'), throwsFormatException);
@@ -224,7 +272,7 @@ void main() {
     });
 
     test('a failed restore rolls back, leaving the old rows in place', () {
-      final store = SessionStore.memory();
+      final store = SqliteSessionStore.memory();
       store.todos.add('keep me', DateTime(2026, 12, 6));
       // a real column, but a row that breaks the check constraint on amount
       final broken = jsonEncode({
@@ -249,30 +297,41 @@ void main() {
   });
 
   group('settings screen', () {
-    testWidgets('lists the five themes and repaints the app on a tap', (
+    testWidgets('lists the ten themes and the modes, and repaints on a tap', (
       tester,
     ) async {
-      final sessions = SessionStore.memory();
+      final sessions = SqliteSessionStore.memory();
       await tester.pumpWidget(LifeThreadsApp(sessions: sessions));
 
       await tester.tap(find.byTooltip(AppConfig.settingsTooltip));
       await tester.pumpAndSettle();
       expect(find.text(AppConfig.settingsTitle), findsOneWidget);
-      for (final preset in ThemePreset.values) {
+      for (final label in [
+        AppConfig.modeSystem,
+        AppConfig.modeLight,
+        AppConfig.modeDark,
+      ]) {
+        expect(find.text(label), findsOneWidget);
+      }
+      // ten rows do not fit one screen: scroll each into view to list it
+      for (final preset in ThemePreset.displayOrder) {
+        await tester.scrollUntilVisible(find.text(preset.label), 200);
         expect(find.text(preset.label), findsOneWidget);
       }
 
+      await tester.ensureVisible(find.text(ThemePreset.midnight.label));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(ThemePreset.midnight.label));
       await tester.pumpAndSettle();
 
-      // remembered, and the app is painting it now
+      // remembered — preset and the mode its brightness pins — and painted
+      // as the app's dark theme now
       expect(sessions.setting(SessionStore.themeKey), 'midnight');
+      expect(sessions.setting(SessionStore.themeModeKey), 'dark');
+      var app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
       expect(
-        tester
-            .widget<MaterialApp>(find.byType(MaterialApp))
-            .theme
-            ?.extension<Palette>()
-            ?.paper,
+        app.darkTheme?.extension<Palette>()?.paper,
         ThemePreset.midnight.page,
       );
 
@@ -280,14 +339,32 @@ void main() {
       await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(LifeThreadsApp(sessions: sessions));
       await tester.pumpAndSettle();
+      app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.dark);
       expect(
-        tester
-            .widget<MaterialApp>(find.byType(MaterialApp))
-            .theme
-            ?.extension<Palette>()
-            ?.paper,
+        app.darkTheme?.extension<Palette>()?.paper,
         ThemePreset.midnight.page,
       );
+
+      // System follows the OS within the family; Light flips Midnight to its
+      // light counterpart Slate without leaving the family
+      await tester.tap(find.byTooltip(AppConfig.settingsTooltip));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text(AppConfig.modeSystem));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(AppConfig.modeSystem));
+      await tester.pumpAndSettle();
+      app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.system);
+      expect(sessions.setting(SessionStore.themeModeKey), 'system');
+
+      await tester.tap(find.text(AppConfig.modeLight));
+      await tester.pumpAndSettle();
+      app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+      expect(app.themeMode, ThemeMode.light);
+      expect(app.theme?.extension<Palette>()?.paper, ThemePreset.slate.page);
+      // the family anchor is untouched: Dark would bring Midnight back
+      expect(sessions.setting(SessionStore.themeKey), 'midnight');
     });
   });
 }
